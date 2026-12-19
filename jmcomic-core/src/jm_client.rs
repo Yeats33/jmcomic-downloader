@@ -565,7 +565,10 @@ impl JmClient {
             .read()
             .get(url)
             .header("user-agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/128.0.0.0 Safari/537.36");
-        let http_resp = request.send().await?;
+        let http_resp = request
+            .send()
+            .await
+            .wrap_err("CDN 图片请求失败（TLS/网络错误，可稍后重试）")?;
 
         let status = http_resp.status();
         if status != StatusCode::OK {
@@ -580,9 +583,17 @@ impl JmClient {
             // 如果图片为空，说明jm那边缓存失效了，带上时间戳再次请求，以避免缓存
             let ts = SystemTime::now().duration_since(UNIX_EPOCH)?.as_secs();
             let query = json!({"ts": ts});
-            let request = self.img_client.read().get(url).query(&query);
+            let request = self
+                .img_client
+                .read()
+                .get(url)
+                .query(&query)
+                .header("user-agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/128.0.0.0 Safari/537.36");
 
-            let http_resp = request.send().await?;
+            let http_resp = request
+                .send()
+                .await
+                .wrap_err("CDN 图片重试请求失败（TLS/网络错误，可稍后重试）")?;
             let status = http_resp.status();
             if status != StatusCode::OK {
                 let text = http_resp.text().await?;
@@ -637,7 +648,9 @@ pub fn create_api_client(config: &RwLock<Config>, jar: &Arc<Jar>) -> ClientWithM
 }
 
 pub fn create_img_client(config: &RwLock<Config>) -> ClientWithMiddleware {
-    let builder = reqwest::ClientBuilder::new();
+    let builder = reqwest::ClientBuilder::new()
+        .connect_timeout(Duration::from_secs(5))
+        .timeout(Duration::from_secs(30));
 
     let proxy_mode = config.read().proxy_mode.clone();
     let builder = match proxy_mode {

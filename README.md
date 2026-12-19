@@ -95,7 +95,7 @@ jmcomic-cli favorites download          # 下载整个收藏夹中所有漫画�
 ```
 
 > [!WARNING]
-> 配置文件 `config.json` 会保存明文账号密码，请自行注意文件权限（如 `chmod 600 ~/.config/jmcomic-cli/config.json`）。命令行版本身不会把账号、密码或 Cookie 打印到终端或日志。
+> 配置文件 `config.json` 会保存明文账号密码，程序写入时会设为仅当前用户可读写（0600）。命令行版本身不会把账号、密码或 Cookie 打印到终端或日志。
 
 ## ⚙️ 配置
 
@@ -118,7 +118,7 @@ jmcomic-cli favorites download          # 下载整个收藏夹中所有漫画�
 
 ## 🖥️ 无头服务器上定时追更
 
-命令行版适合无人值守：非 TTY（如 cron / systemd）环境下逐行输出纯文本进度方便记日志；失败时退出码非零；正常结果走标准输出、日志走标准错误。
+命令行版适合按需唤醒：每次搜索、信息查询、下载或导出都是一次性命令，完成后正常退出，不自行启动常驻 daemon。非 TTY（如 cron / systemd timer）环境下逐行输出纯文本进度方便记日志；失败时退出码非零；正常结果走标准输出、日志走标准错误。
 
 **cron 示例**（每天凌晨 3 点更新某几部漫画）：
 
@@ -127,7 +127,7 @@ jmcomic-cli favorites download          # 下载整个收藏夹中所有漫画�
 0 3 * * * /usr/local/bin/jmcomic-cli -o /data/manga download 123456 >> /var/log/jmcomic.log 2>&1
 ```
 
-**systemd service + timer 示例**：
+**systemd service + timer 示例**（timer 定时唤醒一次 CLI）：
 
 ```ini
 # /etc/systemd/system/jmcomic-update.service

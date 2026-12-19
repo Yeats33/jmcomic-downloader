@@ -52,7 +52,7 @@ pub async fn login(global: &GlobalOpts, args: &LoginArgs) -> Result<()> {
         profile.album_favorites_max
     );
     println!("账号已保存到 {}", data_dir.join("config.json").display());
-    println!("提示：配置文件含明文密码，请注意文件权限（如 chmod 600）。");
+    println!("提示：配置文件含明文密码，程序已将权限设为仅当前用户可读写（0600）。");
     Ok(())
 }
 

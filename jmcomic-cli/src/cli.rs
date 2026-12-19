@@ -12,7 +12,7 @@ use jmcomic_core::types::{DownloadFormat, FavoriteSort, ProxyMode, SearchSort};
     about = "禁漫天堂下载器命令行版（无需图形界面，可在无头 Linux 服务器上运行）",
     long_about = "禁漫天堂下载器命令行版。\n\n\
         复用桌面版的下载/拼图还原/导出核心，不依赖 Tauri/WebView/GTK。\n\
-        适合在没有显示器的 Linux 服务器上用 cron/systemd 定时追更。\n\n\
+        每次命令按需执行并在完成后退出，可由 cron/systemd timer 定时唤醒一次 CLI。\n\n\
         配置文件默认放在 XDG 配置目录下的 jmcomic-cli/config.json，\n\
         大部分设置也可用命令行参数或环境变量覆盖。",
     propagate_version = true
