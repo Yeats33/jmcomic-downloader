@@ -1,5 +1,5 @@
 [workspace]
-members = ["jmcomic-core", "src-tauri"]
+members = ["jmcomic-core", "src-tauri", "jmcomic-cli"]
 resolver = "2"
 
 # 工作区统一的 release 配置。

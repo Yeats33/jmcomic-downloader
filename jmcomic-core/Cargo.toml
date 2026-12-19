@@ -9,10 +9,15 @@ edition = "2021"
 name = "jmcomic_core"
 
 [features]
-# 默认不依赖任何 Tauri 相关 crate（命令行版/网页版用）。
-default = []
+# 默认用系统原生 TLS（保持桌面端/默认行为不变）。命令行版的 musl 静态构建改用 rustls。
+default = ["tls-native"]
 # 桌面端启用：为事件类型补上 `tauri_specta::Event` 派生，用于生成前端 TypeScript 绑定并经 AppHandle 发事件。
 tauri-bindings = ["dep:tauri", "dep:tauri-specta"]
+# TLS 后端（二选一）。
+# - tls-native：reqwest 默认的系统原生 TLS（桌面端用，macOS 下还能读系统代理设置）。
+# - tls-rustls：纯 Rust 的 rustls，便于 x86_64/aarch64 musl 静态链接，任何发行版都能跑。
+tls-native = ["reqwest/default-tls", "reqwest/macos-system-configuration"]
+tls-rustls = ["reqwest/rustls-tls"]
 
 [dependencies]
 serde = { version = "1", features = ["derive"] }
@@ -24,7 +29,9 @@ specta = { version = "2.0.0-rc", features = ["serde_json", "derive"] }
 tauri = { version = "2", optional = true }
 tauri-specta = { version = "2.0.0-rc", features = ["derive", "typescript"], optional = true }
 
-reqwest = { version = "0.12.15", features = ["json", "cookies"] }
+# 不启用 reqwest 默认 feature，TLS 后端交给上面的 tls-* feature 选择；
+# 其余原本随默认 feature 启用的能力（charset/http2）在此显式保留。
+reqwest = { version = "0.12.15", default-features = false, features = ["json", "cookies", "charset", "http2"] }
 reqwest-retry = { version = "0.6.1" }
 reqwest-middleware = { version = "0.3.3 " }
 

@@ -367,3 +367,72 @@ fn stitch_img(src_img: &mut RgbImage, block_num: u32) -> RgbImage {
 
     stitched_img
 }
+
+#[cfg(test)]
+mod tests {
+    use super::{calculate_block_num, stitch_img};
+    use image::RgbImage;
+
+    /// 构造每行颜色都不同的测试图，便于检测行错位。
+    fn distinct_rows(width: u32, height: u32) -> RgbImage {
+        let mut img = RgbImage::new(width, height);
+        for y in 0..height {
+            #[allow(clippy::cast_possible_truncation)]
+            let pixel = image::Rgb([(y % 256) as u8, ((y / 256) % 256) as u8, 0]);
+            for x in 0..width {
+                img.put_pixel(x, y, pixel);
+            }
+        }
+        img
+    }
+
+    /// `stitch_img` 的逆变换：把正常图按分块“打乱”，模拟 JM 下发的乱序图。
+    /// 即把 `stitch_img` 里 `stitched[dst] = src[src]` 的赋值方向反过来：
+    /// `scrambled[src] = orig[dst]`，这样 `stitch_img(scrambled)` 应当还原出 `orig`。
+    fn scramble(orig: &RgbImage, block_num: u32) -> RgbImage {
+        let (width, height) = orig.dimensions();
+        let mut scrambled = RgbImage::new(width, height);
+        let remainder_height = height % block_num;
+        for i in 0..block_num {
+            let mut block_height = height / block_num;
+            let src_img_y_start = height - (block_height * (i + 1)) - remainder_height;
+            let mut dst_img_y_start = block_height * i;
+            if i == 0 {
+                block_height += remainder_height;
+            } else {
+                dst_img_y_start += remainder_height;
+            }
+            for y in 0..block_height {
+                let src_y = src_img_y_start + y;
+                let dst_y = dst_img_y_start + y;
+                for x in 0..width {
+                    scrambled.put_pixel(x, src_y, *orig.get_pixel(x, dst_y));
+                }
+            }
+        }
+        scrambled
+    }
+
+    #[test]
+    fn stitch_img_restores_scrambled_image_without_misordering() {
+        // 覆盖高度能整除分块数、以及带余数两种情况，还有不同的分块数。
+        for (width, height, block_num) in [(4_u32, 20_u32, 5_u32), (3, 23, 5), (2, 30, 8), (5, 47, 10)] {
+            let orig = distinct_rows(width, height);
+            let mut scrambled = scramble(&orig, block_num);
+            // 打乱后必须与原图不同，否则这个测试就是空转
+            assert_ne!(scrambled, orig, "block_num={block_num} height={height} 未真正打乱");
+            let restored = stitch_img(&mut scrambled, block_num);
+            assert_eq!(restored, orig, "block_num={block_num} height={height} 还原后与原图不一致");
+        }
+    }
+
+    #[test]
+    fn calculate_block_num_is_zero_before_scramble_id_and_stable() {
+        // id 小于 scramble_id 时不分块（block_num=0），即不需要还原
+        assert_eq!(calculate_block_num(220_980, 100_000, "00001.jpg"), 0);
+        // 固定输入下分块数稳定且在合理范围（偶数、2..=20）
+        let block_num = calculate_block_num(220_980, 500_000, "00001.jpg");
+        assert!(block_num >= 2 && block_num <= 20 && block_num % 2 == 0, "block_num={block_num}");
+        assert_eq!(block_num, calculate_block_num(220_980, 500_000, "00001.jpg"));
+    }
+}

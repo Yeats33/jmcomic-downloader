@@ -1,0 +1,28 @@
+[package]
+name = "jmcomic-cli"
+version = "0.1.0"
+description = "禁漫天堂下载器命令行版：无需图形界面，可在无头 Linux 服务器上运行"
+authors = ["Yeats33"]
+edition = "2021"
+
+[[bin]]
+name = "jmcomic-cli"
+path = "src/main.rs"
+
+[features]
+# 默认用系统原生 TLS（本地/桌面环境方便）；musl 静态构建改用 rustls。
+default = ["tls-native"]
+tls-native = ["jmcomic-core/tls-native"]
+tls-rustls = ["jmcomic-core/tls-rustls"]
+
+[dependencies]
+# 不依赖 Tauri：不启用核心的 tauri-bindings feature，TLS 后端由上面的 feature 选择。
+jmcomic-core = { path = "../jmcomic-core", default-features = false }
+
+clap = { version = "4.5", features = ["derive", "env", "wrap_help"] }
+tokio = { version = "1.40", features = ["rt-multi-thread", "macros", "signal", "time", "sync"] }
+eyre = "0.6.12"
+tracing = "0.1.41"
+tracing-subscriber = { version = "0.3.19", features = ["env-filter", "fmt"] }
+dirs = "5"
+serde_json = "1"
