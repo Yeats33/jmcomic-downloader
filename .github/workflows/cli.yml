@@ -1,0 +1,154 @@
+name: "cli"
+
+# 命令行版（jmcomic-cli）专用工作流。
+# - 推送到 cli 分支 / 对 cli 的 PR：在 ubuntu 上（不装任何 GUI 库）编译、跑测试、跑 --help。
+# - 推 cli-v* 标签或手动触发：构建 Linux x86_64 与 aarch64 的 musl 静态发布包并创建 Release。
+# 桌面版的 publish 工作流只在 v* 标签上触发，不会被 cli 分支或 cli-v* 标签误触发。
+
+on:
+  push:
+    branches: [cli]
+    tags: ["cli-v*"]
+  pull_request:
+    branches: [cli]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  ci:
+    # 分支推送 / PR 时运行；标签推送只跑 release
+    if: github.event_name == 'pull_request' || (github.event_name == 'push' && !startsWith(github.ref, 'refs/tags/'))
+    name: build & test (headless ubuntu, no GUI libs)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Rust
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy
+
+      - uses: Swatinem/rust-cache@v2
+
+      # 只编译命令行版相关的两个 crate（不碰 src-tauri），并用纯 Rust 的 rustls，
+      # 全程不安装任何系统库（libssl、webkit2gtk、gtk 等都不需要），
+      # 以此证明命令行版能在无头 Linux 上零依赖编译运行。
+      - name: Build (rustls, no system libraries)
+        run: cargo build --locked -p jmcomic-cli --no-default-features --features tls-rustls
+
+      - name: Clippy (core)
+        run: cargo clippy --locked -p jmcomic-core --no-default-features --features tls-rustls --all-targets -- -D warnings
+
+      - name: Clippy (cli)
+        run: cargo clippy --locked -p jmcomic-cli --no-default-features --features tls-rustls --all-targets -- -D warnings
+
+      - name: Test core
+        run: cargo test --locked -p jmcomic-core --no-default-features --features tls-rustls
+
+      - name: Test cli
+        run: cargo test --locked -p jmcomic-cli --no-default-features --features tls-rustls
+
+      - name: Run --help
+        run: cargo run --locked -p jmcomic-cli --no-default-features --features tls-rustls -- --help
+
+      - name: Assert no GUI / webview dependencies
+        run: |
+          if cargo tree -p jmcomic-cli --no-default-features --features tls-rustls -e normal \
+            | grep -iE 'tauri|wry|webkit|gtk|glib|gdk|javascriptcore|soup'; then
+            echo "::error::jmcomic-cli 不应依赖任何 GUI / WebView 库"
+            exit 1
+          fi
+          echo "OK: 没有 GUI / WebView 依赖"
+
+  release:
+    # 推 cli-v* 标签或手动触发时构建发布包
+    if: startsWith(github.ref, 'refs/tags/cli-v') || github.event_name == 'workflow_dispatch'
+    name: build release (${{ matrix.target }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        target:
+          - x86_64-unknown-linux-musl
+          - aarch64-unknown-linux-musl
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Rust
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.target }}
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: ${{ matrix.target }}
+
+      # 用 zig 作为 C 编译器/链接器交叉编译到 musl，x86_64 与 aarch64 都能静态链接，
+      # 配合 rustls（纯 Rust TLS）无需 OpenSSL，产物在任何发行版（含 Alpine）都能跑。
+      - name: Setup Zig
+        uses: mlugg/setup-zig@v1
+
+      - name: Install cargo-zigbuild
+        uses: taiki-e/install-action@v2
+        with:
+          tool: cargo-zigbuild
+
+      - name: Build (musl static, rustls)
+        run: >
+          cargo zigbuild --release --locked
+          -p jmcomic-cli
+          --target ${{ matrix.target }}
+          --no-default-features --features tls-rustls
+
+      - name: Package
+        id: package
+        run: |
+          VERSION=$(awk -F'"' '/^version/{print $2; exit}' jmcomic-cli/Cargo.toml)
+          ARCH=${{ matrix.target }}
+          OUT="jmcomic-cli_${VERSION}_${ARCH}"
+          mkdir -p "dist/$OUT"
+          cp "target/${{ matrix.target }}/release/jmcomic-cli" "dist/$OUT/"
+          cp LICENSE "dist/$OUT/" 2>/dev/null || true
+          cp README.md "dist/$OUT/" 2>/dev/null || true
+          tar -C dist -czf "dist/${OUT}.tar.gz" "$OUT"
+          echo "artifact=dist/${OUT}.tar.gz" >> "$GITHUB_OUTPUT"
+
+      - name: Upload artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: jmcomic-cli-${{ matrix.target }}
+          path: ${{ steps.package.outputs.artifact }}
+
+  create-release:
+    # 仅在推 cli-v* 标签时创建 GitHub Release（手动触发只产出 artifact，不建 Release）
+    if: startsWith(github.ref, 'refs/tags/cli-v')
+    needs: release
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Download artifacts
+        uses: actions/download-artifact@v4
+        with:
+          path: artifacts
+
+      - name: Create GitHub Release
+        uses: softprops/action-gh-release@v2
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        with:
+          tag_name: ${{ github.ref_name }}
+          name: 命令行版 ${{ github.ref_name }}
+          body: |
+            禁漫天堂下载器命令行版（无头 Linux 可用）。
+
+            下载对应架构的 musl 静态包，解压即用：
+            - `x86_64`：绝大多数 64 位 Linux 服务器
+            - `aarch64`：ARM64 服务器 / 设备
+
+            用法见仓库 README 的「命令行版」一节。
+          files: artifacts/**/*.tar.gz
+          draft: false
+          prerelease: false
