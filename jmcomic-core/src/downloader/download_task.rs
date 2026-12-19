@@ -8,8 +8,6 @@ use std::{
 };
 
 use eyre::{eyre, OptionExt, WrapErr};
-use tauri::AppHandle;
-use tauri_specta::Event;
 use tokio::{
     sync::{watch, Mutex, OwnedSemaphorePermit},
     task::JoinSet,
@@ -19,6 +17,7 @@ use tracing::{instrument, Instrument};
 
 use super::queue::{DownloadQueue, QueueCheckpoint, QueuedDownload};
 use crate::{
+    context::AppContext,
     downloader::{
         download_img_task::{calculate_block_num, DownloadImgTask},
         download_manager::{read_downloaded_imgs_from_dir, ChapterDownloadedImgs},
@@ -27,13 +26,13 @@ use crate::{
         image_writes::ImageWrites,
     },
     events::DownloadEvent,
-    extensions::{AppHandleExt, EyreReportToMessage},
+    extensions::EyreReportToMessage,
     jm_client::IMAGE_DOMAIN,
     types::{ChapterInfo, Comic, DownloadFormat},
 };
 
 pub struct DownloadTask {
-    pub app: AppHandle,
+    pub app: Arc<AppContext>,
     pub comic: Arc<Comic>,
     pub chapter_info: Arc<ChapterInfo>,
     pub state_sender: watch::Sender<DownloadTaskState>,
@@ -60,7 +59,7 @@ impl DownloadTask {
             chapter_id = chapter_id
         )
     )]
-    pub fn new(app: AppHandle, mut comic: Comic, chapter_id: i64) -> eyre::Result<Arc<Self>> {
+    pub fn new(app: Arc<AppContext>, mut comic: Comic, chapter_id: i64) -> eyre::Result<Arc<Self>> {
         comic
             .ensure_download_dir_fields(&app)
             .wrap_err("更新下载目录字段失败")?;
@@ -85,7 +84,7 @@ impl DownloadTask {
         )
     }
 
-    pub(super) fn from_queue(app: AppHandle, entry: QueuedDownload) -> eyre::Result<Arc<Self>> {
+    pub(super) fn from_queue(app: Arc<AppContext>, entry: QueuedDownload) -> eyre::Result<Arc<Self>> {
         let comic = entry.comic.clone();
         let chapter_id = entry.chapter_id;
 
@@ -157,7 +156,8 @@ impl DownloadTask {
         });
 
         let process_task = task.clone();
-        tauri::async_runtime::spawn(async move {
+        let spawn_ctx = task.app.clone();
+        spawn_ctx.spawn(async move {
             process_task.process().await;
             drop(finished_sender);
         });

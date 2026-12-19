@@ -3,7 +3,6 @@ use std::{io::Write, sync::OnceLock};
 use eyre::{OptionExt, WrapErr};
 use notify::{RecommendedWatcher, Watcher};
 use tauri::{AppHandle, Manager};
-use tauri_specta::Event;
 use tracing::{instrument, Instrument, Level, Subscriber};
 use tracing_appender::{
     non_blocking::WorkerGuard,
@@ -19,10 +18,10 @@ use tracing_subscriber::{
     Layer, Registry,
 };
 
-use crate::{
-    events::LogEvent,
-    extensions::{AppHandleExt, EyreReportToMessage},
-};
+use jmcomic_core::events::LogEvent;
+use jmcomic_core::extensions::EyreReportToMessage;
+
+use crate::ext::AppHandleExt;
 
 struct LogEventWriter {
     app: AppHandle,
@@ -31,7 +30,7 @@ struct LogEventWriter {
 impl Write for LogEventWriter {
     fn write(&mut self, buf: &[u8]) -> std::io::Result<usize> {
         let json_raw = String::from_utf8_lossy(buf).to_string();
-        let _ = LogEvent { json_raw }.emit(&self.app);
+        let _ = tauri_specta::Event::emit(&LogEvent { json_raw }, &self.app);
         Ok(buf.len())
     }
 
@@ -131,7 +130,7 @@ fn create_file_layer<S>(
 where
     S: Subscriber + for<'a> LookupSpan<'a>,
 {
-    let enable_file_logger = app.get_config().read().enable_file_logger;
+    let enable_file_logger = app.ctx().get_config().read().enable_file_logger;
     // 如果不启用文件日志，则返回一个占位用的sink layer，不创建也不输出日志文件
     if !enable_file_logger {
         let sink_layer = layer()

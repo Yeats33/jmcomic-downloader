@@ -1,39 +1,45 @@
-use events::{
-    DownloadAllFavoritesEvent, DownloadEvent, ExportCbzEvent, ExportPdfEvent, LogEvent,
-    UpdateDownloadedComicsEvent,
-};
-use eyre::WrapErr;
-use parking_lot::RwLock;
 use std::path::Path;
+use std::sync::Arc;
+
+use eyre::WrapErr;
+use jmcomic_core::events::{
+    DownloadAllFavoritesEvent, DownloadEvent, ExportCbzEvent, ExportPdfEvent,
+    LogEvent, UpdateDownloadedComicsEvent,
+};
+use jmcomic_core::{install_custom_eyre_handler, AppContext, AppEvent, Config, Dirs, EventEmitter};
 use tauri::{Manager, Wry};
 
 // TODO: 用prelude来消除警告
 use crate::commands::*;
-use crate::config::Config;
-use crate::downloader::download_manager::DownloadManager;
-use crate::errors::install_custom_eyre_handler;
-use crate::export::ComicExportLock;
-use crate::integrity::{inspect_chapter, repair_chapter_page};
-use crate::jm_client::JmClient;
 use crate::online_reader::{
     close_online_reader, open_online_chapter, start_online_reader, stream_online_page, OnlineReader,
 };
 
-mod cleanup;
 mod commands;
-mod config;
-mod downloader;
-mod errors;
-mod events;
-mod export;
-mod extensions;
-mod integrity;
-mod jm_client;
+mod ext;
 mod logger;
 mod online_reader;
-mod responses;
-mod types;
-mod utils;
+
+/// 桌面端的事件接收端：把核心产生的 [`AppEvent`] 转成对应的 `tauri_specta`
+/// 事件，经 `AppHandle` 发送给前端。核心本身不依赖 Tauri。
+struct TauriEmitter {
+    app: tauri::AppHandle,
+}
+
+impl EventEmitter for TauriEmitter {
+    fn emit(&self, event: AppEvent) {
+        // 这些事件类型在启用 `tauri-bindings` feature 时派生了 `tauri_specta::Event`。
+        // 用完全限定语法调用 trait 方法，避免与核心里同名的 `emit(&AppContext)` 冲突。
+        let _ = match event {
+            AppEvent::Download(e) => tauri_specta::Event::emit(&e, &self.app),
+            AppEvent::DownloadAllFavorites(e) => tauri_specta::Event::emit(&e, &self.app),
+            AppEvent::UpdateDownloadedComics(e) => tauri_specta::Event::emit(&e, &self.app),
+            AppEvent::ExportCbz(e) => tauri_specta::Event::emit(&e, &self.app),
+            AppEvent::ExportPdf(e) => tauri_specta::Event::emit(&e, &self.app),
+            AppEvent::Log(e) => tauri_specta::Event::emit(&e, &self.app),
+        };
+    }
+}
 
 fn generate_context() -> tauri::Context<Wry> {
     tauri::generate_context!()
@@ -118,24 +124,40 @@ pub fn run() {
                 .path()
                 .app_data_dir()
                 .wrap_err("failed to get app data dir")?;
-
             std::fs::create_dir_all(&app_data_dir).wrap_err(format!(
                 "failed to create app data dir: {}",
                 app_data_dir.display()
             ))?;
+            let temp_dir = app.path().temp_dir().wrap_err("failed to get temp dir")?;
 
-            let config = RwLock::new(Config::new(app.handle())?);
-            app.manage(config);
+            let config = Config::load_or_create(&app_data_dir)?;
 
-            let jm_client = JmClient::new(app.handle().clone());
-            app.manage(jm_client);
+            // 把核心事件转成 tauri_specta 事件发给前端
+            let emitter: Arc<dyn EventEmitter> = Arc::new(TauriEmitter {
+                app: app.handle().clone(),
+            });
+
+            // 下载等后台任务使用的 Tokio 运行时：桌面端的 setup 不在 Tokio 上下文中，
+            // 因此创建一个随进程存活的多线程运行时并把它的 Handle 交给 AppContext。
+            let rt = tokio::runtime::Builder::new_multi_thread()
+                .enable_all()
+                .build()
+                .wrap_err("创建 Tokio 运行时失败")?;
+            let rt_handle = rt.handle().clone();
+            // 运行时随进程存活（worker 线程保持运行以执行后台下载任务）
+            std::mem::forget(rt);
+
+            let ctx = AppContext::new(
+                config,
+                emitter,
+                Dirs {
+                    data_dir: app_data_dir,
+                    temp_dir,
+                },
+                rt_handle,
+            );
+            app.manage(ctx);
             app.manage(OnlineReader::default());
-
-            let download_manager = DownloadManager::new(app.handle(), &app_data_dir);
-            app.manage(download_manager);
-
-            let export_lock = ComicExportLock::new();
-            app.manage(export_lock);
 
             logger::init(app.handle())?;
 

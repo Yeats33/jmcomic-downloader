@@ -3,10 +3,9 @@ use std::{collections::HashMap, path::PathBuf};
 use eyre::{eyre, OptionExt, WrapErr};
 use serde::{Deserialize, Serialize};
 use specta::Type;
-use tauri::AppHandle;
 use tracing::instrument;
 
-use crate::{extensions::AppHandleExt, utils};
+use crate::{context::AppContext, utils};
 
 use super::Comic;
 
@@ -135,7 +134,7 @@ impl ChapterInfo {
         )
     )]
     pub fn get_chapter_download_dir_by_fmt(
-        app: &AppHandle,
+        app: &AppContext,
         fmt_params: &DirFmtParams,
     ) -> eyre::Result<PathBuf> {
         use strfmt::strfmt;

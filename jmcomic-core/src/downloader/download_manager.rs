@@ -12,14 +12,12 @@ use eyre::{eyre, OptionExt, WrapErr};
 use parking_lot::RwLock;
 use serde::Serialize;
 use specta::Type;
-use tauri::{AppHandle, Manager};
-use tauri_specta::Event;
 use tokio::sync::{Mutex, OwnedMutexGuard, Semaphore};
 use tracing::instrument;
 
 use super::queue::DownloadQueue;
 use crate::{
-    config::Config,
+    context::AppContext,
     downloader::{download_task::DownloadTask, download_task_state::DownloadTaskState},
     events::DownloadEvent,
     extensions::{EyreReportToMessage, PathIsImg},
@@ -48,7 +46,7 @@ pub struct RemovedDownloadTask {
 
 pub struct DownloadManager {
     pub cleanup_gate: Arc<Mutex<()>>,
-    pub app: AppHandle,
+    pub app: Arc<AppContext>,
     pub chapter_sem: Arc<Semaphore>,
     pub img_sem: Arc<Semaphore>,
     pub byte_per_sec: Arc<AtomicU64>,
@@ -58,27 +56,27 @@ pub struct DownloadManager {
 }
 
 impl DownloadManager {
-    pub fn new(app: &AppHandle, app_data_dir: &Path) -> Self {
+    pub fn new(app: Arc<AppContext>) -> Self {
         let (chapter_concurrency, img_concurrency) = {
-            let config = app.state::<RwLock<Config>>();
-            let config = config.read();
+            let config = app.get_config().read();
             (config.chapter_concurrency, config.img_concurrency)
         };
+        let queue_path = app.app_data_dir().join("download-queue.json");
 
         let manager = DownloadManager {
             cleanup_gate: Arc::new(Mutex::new(())),
-            app: app.clone(),
+            app,
             chapter_sem: Arc::new(Semaphore::new(chapter_concurrency)),
             img_sem: Arc::new(Semaphore::new(img_concurrency)),
             byte_per_sec: Arc::new(AtomicU64::new(0)),
             download_tasks: RwLock::new(HashMap::new()),
-            queue: DownloadQueue::open(app_data_dir.join("download-queue.json"))
+            queue: DownloadQueue::open(queue_path)
                 .map(Arc::new)
                 .map_err(|error| format!("{error:?}")),
             restored: parking_lot::Mutex::new(false),
         };
 
-        tauri::async_runtime::spawn(Self::emit_download_speed_loop(
+        manager.app.spawn(Self::emit_download_speed_loop(
             manager.app.clone(),
             manager.byte_per_sec.clone(),
         ));
@@ -175,7 +173,7 @@ impl DownloadManager {
         self.emit_queue_order();
     }
 
-    async fn emit_download_speed_loop(app: AppHandle, byte_per_sec: Arc<AtomicU64>) {
+    async fn emit_download_speed_loop(app: Arc<AppContext>, byte_per_sec: Arc<AtomicU64>) {
         let mut interval = tokio::time::interval(Duration::from_secs(1));
 
         loop {
@@ -234,9 +232,7 @@ impl DownloadManager {
         match self.queue() {
             Ok(queue) => {
                 let chapter_ids = queue.entries().iter().map(|task| task.chapter_id).collect();
-                if let Err(error) = (DownloadEvent::QueueOrder { chapter_ids }).emit(&self.app) {
-                    tracing::warn!(%error, "发送下载顺序失败");
-                }
+                (DownloadEvent::QueueOrder { chapter_ids }).emit(&self.app);
             }
             Err(error) => tracing::warn!(%error, "读取下载顺序失败"),
         }

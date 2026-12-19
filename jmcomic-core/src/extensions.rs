@@ -1,11 +1,3 @@
-use parking_lot::RwLock;
-use tauri::{Manager, State};
-
-use crate::{
-    config::Config, downloader::download_manager::DownloadManager, export::ComicExportLock,
-    jm_client::JmClient,
-};
-
 pub trait EyreReportToMessage {
     fn to_message(&self) -> String;
 }
@@ -65,27 +57,5 @@ impl WalkDirEntryExt for walkdir::DirEntry {
         }
 
         true
-    }
-}
-
-pub trait AppHandleExt {
-    fn get_config(&self) -> State<'_, RwLock<Config>>;
-    fn get_jm_client(&self) -> State<'_, JmClient>;
-    fn get_download_manager(&self) -> State<'_, DownloadManager>;
-    fn get_export_lock(&self) -> State<'_, ComicExportLock>;
-}
-
-impl AppHandleExt for tauri::AppHandle {
-    fn get_config(&self) -> State<'_, RwLock<Config>> {
-        self.state::<RwLock<Config>>()
-    }
-    fn get_jm_client(&self) -> State<'_, JmClient> {
-        self.state::<JmClient>()
-    }
-    fn get_download_manager(&self) -> State<'_, DownloadManager> {
-        self.state::<DownloadManager>()
-    }
-    fn get_export_lock(&self) -> State<'_, ComicExportLock> {
-        self.state::<ComicExportLock>()
     }
 }

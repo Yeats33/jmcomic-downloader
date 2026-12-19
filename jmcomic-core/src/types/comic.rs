@@ -6,12 +6,12 @@ use std::{
 use eyre::{eyre, OptionExt, WrapErr};
 use serde::{Deserialize, Serialize};
 use specta::Type;
-use tauri::AppHandle;
 use tracing::instrument;
 use walkdir::WalkDir;
 
 use crate::{
-    extensions::{AppHandleExt, WalkDirEntryExt},
+    context::AppContext,
+    extensions::WalkDirEntryExt,
     responses::{GetComicRespData, RelatedListRespData},
     utils,
 };
@@ -57,7 +57,7 @@ impl Comic {
         skip_all,
         fields(comic_id = comic.id, comic_title = comic.name)
     )]
-    pub fn from_comic_resp_data(app: &AppHandle, comic: GetComicRespData) -> eyre::Result<Comic> {
+    pub fn from_comic_resp_data(app: &AppContext, comic: GetComicRespData) -> eyre::Result<Comic> {
         let mut chapter_infos: Vec<ChapterInfo> = comic
             .series
             .into_iter()
@@ -189,7 +189,7 @@ impl Comic {
     }
 
     #[instrument(level = "error", skip_all, fields(comic_id = self.id, comic_title = self.name))]
-    pub fn get_comic_export_dir(&self, app: &AppHandle) -> eyre::Result<PathBuf> {
+    pub fn get_comic_export_dir(&self, app: &AppContext) -> eyre::Result<PathBuf> {
         let (download_dir, export_dir) = {
             let config = app.get_config();
             let config = config.read();
@@ -213,7 +213,7 @@ impl Comic {
     }
 
     #[instrument(level = "error", skip_all, fields(comic_id = self.id, comic_title = self.name))]
-    pub fn ensure_download_dir_fields(&mut self, app: &AppHandle) -> eyre::Result<()> {
+    pub fn ensure_download_dir_fields(&mut self, app: &AppContext) -> eyre::Result<()> {
         if self.has_download_dir_fields() {
             return Ok(());
         }
@@ -276,7 +276,7 @@ impl Comic {
     }
 
     #[instrument(level = "error", skip_all, fields(comic_id = self.id, comic_title = self.name))]
-    pub fn update_download_dir_fields_by_fmt(&mut self, app: &AppHandle) -> eyre::Result<()> {
+    pub fn update_download_dir_fields_by_fmt(&mut self, app: &AppContext) -> eyre::Result<()> {
         if self.chapter_infos.is_empty() {
             return Err(eyre!("没有章节信息，无法更新下载目录字段"));
         }

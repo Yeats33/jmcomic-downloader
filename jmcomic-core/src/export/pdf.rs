@@ -12,62 +12,60 @@ use lopdf::{
 };
 use parking_lot::Mutex;
 use rayon::iter::{IntoParallelIterator, ParallelIterator};
-use tauri::{AppHandle, Manager};
-use tauri_specta::Event;
 use tracing::instrument;
 
 use crate::{
     config::ExportSkipMode,
+    context::AppContext,
     events::ExportPdfEvent,
     export::{
         get_downloaded_chapters, get_downloaded_chapters_by_ids, get_image_paths,
         ComicExportLockGuard, ExportFormat,
     },
-    extensions::AppHandleExt,
     types::{ChapterInfo, Comic},
 };
 
-struct PdfCreateErrorEventGuard {
+struct PdfCreateErrorEventGuard<'a> {
     uuid: String,
-    app: AppHandle,
+    app: &'a AppContext,
     success: bool,
 }
 
-impl Drop for PdfCreateErrorEventGuard {
+impl Drop for PdfCreateErrorEventGuard<'_> {
     fn drop(&mut self) {
         if self.success {
             return;
         }
 
         let uuid = self.uuid.clone();
-        let _ = ExportPdfEvent::CreateError { uuid }.emit(&self.app);
+        let _ = ExportPdfEvent::CreateError { uuid }.emit(self.app);
     }
 }
 
-struct PdfMergeErrorEventGuard {
+struct PdfMergeErrorEventGuard<'a> {
     uuid: String,
-    app: AppHandle,
+    app: &'a AppContext,
     success: bool,
 }
 
-impl Drop for PdfMergeErrorEventGuard {
+impl Drop for PdfMergeErrorEventGuard<'_> {
     fn drop(&mut self) {
         if self.success {
             return;
         }
 
         let uuid = self.uuid.clone();
-        let _ = ExportPdfEvent::MergeError { uuid }.emit(&self.app);
+        let _ = ExportPdfEvent::MergeError { uuid }.emit(self.app);
     }
 }
 
 #[allow(clippy::cast_possible_truncation)]
 #[allow(clippy::too_many_lines)]
 #[instrument(level = "error", skip_all, fields(comic_id = comic.id, comic_title = comic.name))]
-pub fn pdf(app: &AppHandle, comic: &Comic) -> eyre::Result<()> {
+pub fn pdf(app: &AppContext, comic: &Comic) -> eyre::Result<()> {
     let comic_id = comic.id;
     let comic_title = &comic.name;
-    let export_lock = app.get_export_lock().inner().clone();
+    let export_lock = app.get_export_lock().clone();
 
     // 检查导出锁
     if !export_lock.try_acquire(comic_id) {
@@ -81,7 +79,7 @@ pub fn pdf(app: &AppHandle, comic: &Comic) -> eyre::Result<()> {
 
     // 获取配置
     let (skip_mode, enable_merge) = {
-        let config = app.get_config().inner().read();
+        let config = app.get_config().read();
 
         let skip_mode = config.export_skip_mode;
         let enable_merge = if skip_mode == ExportSkipMode::SkipExported {
@@ -103,10 +101,10 @@ pub fn pdf(app: &AppHandle, comic: &Comic) -> eyre::Result<()> {
 #[allow(clippy::cast_possible_truncation)]
 #[allow(clippy::too_many_lines)]
 #[instrument(level = "error", skip_all, fields(comic_id = comic.id, comic_title = comic.name))]
-pub fn pdf_chapters(app: &AppHandle, comic: &Comic, chapter_ids: Vec<i64>) -> eyre::Result<()> {
+pub fn pdf_chapters(app: &AppContext, comic: &Comic, chapter_ids: Vec<i64>) -> eyre::Result<()> {
     let comic_id = comic.id;
     let comic_title = &comic.name;
-    let export_lock = app.get_export_lock().inner().clone();
+    let export_lock = app.get_export_lock().clone();
 
     // 检查导出锁
     if !export_lock.try_acquire(comic_id) {
@@ -126,12 +124,12 @@ pub fn pdf_chapters(app: &AppHandle, comic: &Comic, chapter_ids: Vec<i64>) -> ey
 
 #[allow(clippy::cast_possible_truncation)]
 #[instrument(level = "error", skip_all, fields(comic_id = comic.id, comic_title = comic.name))]
-pub fn pdf_single(app: &AppHandle, comic: &Comic) -> eyre::Result<()> {
+pub fn pdf_single(app: &AppContext, comic: &Comic) -> eyre::Result<()> {
     let comic_id = comic.id;
     let comic_title = &comic.name;
 
     // 检查导出锁(与`pdf`保持一致，避免同一漫画并发导出)
-    let export_lock = app.get_export_lock().inner().clone();
+    let export_lock = app.get_export_lock().clone();
     if !export_lock.try_acquire(comic_id) {
         return Err(eyre!("漫画`{comic_title}`正在导出，请稍后再试"));
     }
@@ -155,7 +153,7 @@ pub fn pdf_single(app: &AppHandle, comic: &Comic) -> eyre::Result<()> {
     // 如果success为false，drop时发送CreateError事件
     let mut create_error_event_guard = PdfCreateErrorEventGuard {
         uuid: create_event_uuid.clone(),
-        app: app.clone(),
+        app,
         success: false,
     };
     // 用来记录创建pdf的进度
@@ -163,7 +161,7 @@ pub fn pdf_single(app: &AppHandle, comic: &Comic) -> eyre::Result<()> {
 
     // 合并后的PDF直接放在导出目录根目录(不在per-comic子目录中)
     let export_dir = {
-        let config = app.get_config().inner().read();
+        let config = app.get_config().read();
         config.export_dir.clone()
     };
     // 保证导出目录存在
@@ -171,9 +169,7 @@ pub fn pdf_single(app: &AppHandle, comic: &Comic) -> eyre::Result<()> {
         .wrap_err(format!("创建目录`{}`失败", export_dir.display()))?;
     // 创建唯一的临时目录, 用于存放各章节的PDF
     let tmp_dir = app
-        .path()
         .temp_dir()
-        .wrap_err("获取临时目录失败")?
         .join(format!("jmcomic-export-{}", uuid::Uuid::new_v4()));
 
     // 在临时目录中创建各章节的PDF(无论成功与否，最后都要清理临时目录)
@@ -232,7 +228,7 @@ fn remove_dir_best_effort(dir: &Path) {
 #[allow(clippy::too_many_lines)]
 #[instrument(level = "error", skip_all, fields(comic_id = comic.id, comic_title = comic.name))]
 fn create_chapter_pdfs(
-    app: &AppHandle,
+    app: &AppContext,
     comic: &Comic,
     downloaded_chapters: &[ChapterInfo],
     target_dir: &Path,
@@ -303,7 +299,7 @@ fn create_chapter_pdfs(
 #[allow(clippy::too_many_lines)]
 #[instrument(level = "error", skip_all, fields(skip_mode = ?skip_mode, enable_merge = enable_merge))]
 fn pdf_internal(
-    app: &AppHandle,
+    app: &AppContext,
     comic: &Comic,
     downloaded_chapters: Vec<ChapterInfo>,
     skip_mode: ExportSkipMode,
@@ -320,7 +316,7 @@ fn pdf_internal(
     // 如果success为false，drop时发送CreateError事件
     let mut create_error_event_guard = PdfCreateErrorEventGuard {
         uuid: create_event_uuid.clone(),
-        app: app.clone(),
+        app,
         success: false,
     };
     // 用来记录创建pdf的进度
@@ -449,7 +445,7 @@ fn pdf_internal(
 #[allow(clippy::cast_possible_truncation)]
 #[instrument(level = "error", skip_all, fields(comic_id = comic.id, comic_title = comic.name))]
 fn merge_pdf_files(
-    app: &AppHandle,
+    app: &AppContext,
     comic: &Comic,
     comic_export_dir: &Path,
     mut chapter_and_pdf_path_pairs: Vec<(ChapterInfo, PathBuf)>,
@@ -471,7 +467,7 @@ fn merge_pdf_files(
     // 如果success为false，drop时发送MergeError事件
     let mut merge_error_event_guard = PdfMergeErrorEventGuard {
         uuid: merge_event_uuid.clone(),
-        app: app.clone(),
+        app,
         success: false,
     };
 

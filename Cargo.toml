@@ -1,0 +1,11 @@
+[workspace]
+members = ["jmcomic-core", "src-tauri"]
+resolver = "2"
+
+# 工作区统一的 release 配置。
+# （放在工作区根，成员包里的 `[profile.*]` 会被 Cargo 忽略。）
+[profile.release]
+strip = true
+lto = true
+codegen-units = 1
+panic = "abort"

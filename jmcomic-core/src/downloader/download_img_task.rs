@@ -11,7 +11,6 @@ use eyre::WrapErr;
 use image::codecs::png;
 use image::codecs::png::PngEncoder;
 use image::{ImageFormat, RgbImage};
-use tauri::AppHandle;
 use tokio::{
     sync::{watch, SemaphorePermit},
     time::sleep,
@@ -19,14 +18,15 @@ use tokio::{
 use tracing::instrument;
 
 use crate::{
+    context::AppContext,
     downloader::{download_task::DownloadTask, download_task_state::DownloadTaskState},
-    extensions::{AppHandleExt, EyreReportToMessage},
+    extensions::EyreReportToMessage,
     types::DownloadFormat,
     utils,
 };
 
 pub struct DownloadImgTask {
-    app: AppHandle,
+    app: Arc<AppContext>,
     download_task: Arc<DownloadTask>,
     url: String,
     index: usize,
@@ -192,7 +192,6 @@ impl DownloadImgTask {
             None => match self
                 .app
                 .get_download_manager()
-                .inner()
                 .img_sem
                 .acquire()
                 .await

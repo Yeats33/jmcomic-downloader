@@ -1,0 +1,49 @@
+[package]
+name = "jmcomic-core"
+version = "0.1.0"
+description = "无 Tauri 依赖的 jmcomic 下载/导出核心库，供命令行版与网页版共享"
+authors = ["Yeats33"]
+edition = "2021"
+
+[lib]
+name = "jmcomic_core"
+
+[features]
+# 默认不依赖任何 Tauri 相关 crate（命令行版/网页版用）。
+default = []
+# 桌面端启用：为事件类型补上 `tauri_specta::Event` 派生，用于生成前端 TypeScript 绑定并经 AppHandle 发事件。
+tauri-bindings = ["dep:tauri", "dep:tauri-specta"]
+
+[dependencies]
+serde = { version = "1", features = ["derive"] }
+serde_json = { version = "1" }
+yaserde = { version = "0.12.0", features = ["yaserde_derive"] }
+
+# specta 本身不依赖 Tauri，用于类型反射；桌面端还会额外启用 tauri-specta。
+specta = { version = "2.0.0-rc", features = ["serde_json", "derive"] }
+tauri = { version = "2", optional = true }
+tauri-specta = { version = "2.0.0-rc", features = ["derive", "typescript"], optional = true }
+
+reqwest = { version = "0.12.15", features = ["json", "cookies"] }
+reqwest-retry = { version = "0.6.1" }
+reqwest-middleware = { version = "0.3.3 " }
+
+base64 = { version = "0.22" }
+md5 = { version = "0.7.0" }
+aes = { version = "0.8.4" }
+
+eyre = { version = "0.6.12" }
+tokio = { version = "1.40.0", features = ["full"] }
+bytes = { version = "1.7.2" }
+image = { version = "0.25.5", default-features = false, features = ["jpeg", "png", "webp"] }
+lopdf = { git = "https://github.com/lanyeeee/lopdf", features = ["embed_image_jpeg", "embed_image_png", "embed_image_webp"] }
+flate2 = { version = "1.0.34" }
+parking_lot = { version = "0.12.3", features = ["send_guard"] }
+rayon = { version = "1.10.0" }
+uuid = { version = "1.15.1", features = ["v4"] }
+zip = { version = "2.2.3", default-features = false }
+tracing = { version = "0.1.41" }
+tracing-error = { version = "0.2.1" }
+strfmt = { version = "0.2.4" }
+walkdir = { version = "2.5.0" }
+indexmap = { version = "2.10.0" }

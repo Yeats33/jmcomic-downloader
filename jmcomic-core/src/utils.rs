@@ -1,14 +1,10 @@
 use std::{collections::HashMap, path::PathBuf};
 
 use eyre::{OptionExt, WrapErr};
-use tauri::AppHandle;
 use tracing::instrument;
 use walkdir::WalkDir;
 
-use crate::{
-    extensions::{AppHandleExt, WalkDirEntryExt},
-    types::Comic,
-};
+use crate::{context::AppContext, extensions::WalkDirEntryExt, types::Comic};
 
 pub fn filename_filter(s: &str) -> String {
     s.chars()
@@ -36,7 +32,7 @@ pub fn md5_hex(data: &str) -> String {
 }
 
 #[instrument(level = "error", skip_all)]
-pub fn create_id_to_dir_map(app: &AppHandle) -> eyre::Result<HashMap<i64, PathBuf>> {
+pub fn create_id_to_dir_map(app: &AppContext) -> eyre::Result<HashMap<i64, PathBuf>> {
     let mut id_to_dir_map: HashMap<i64, PathBuf> = HashMap::new();
     let download_dir = app.get_config().read().download_dir.clone();
     if !download_dir.exists() {
@@ -72,12 +68,12 @@ pub fn create_id_to_dir_map(app: &AppHandle) -> eyre::Result<HashMap<i64, PathBu
 }
 
 #[instrument(level = "error", skip_all, fields(aid = aid))]
-pub async fn get_comic(app: AppHandle, aid: i64) -> eyre::Result<Comic> {
+pub async fn get_comic(app: &AppContext, aid: i64) -> eyre::Result<Comic> {
     let jm_client = app.get_jm_client();
 
     let comic_resp_data = jm_client.get_comic(aid).await?;
 
-    let comic = Comic::from_comic_resp_data(&app, comic_resp_data)?;
+    let comic = Comic::from_comic_resp_data(app, comic_resp_data)?;
 
     Ok(comic)
 }

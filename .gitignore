@@ -27,3 +27,6 @@ dist-ssr
 .omc/
 test-results/
 playwright-report/
+
+# Rust workspace build output (target moved to repo root once this became a Cargo workspace)
+/target/

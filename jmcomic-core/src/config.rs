@@ -3,7 +3,6 @@ use std::path::{Path, PathBuf};
 use crate::types::{DownloadFormat, ProxyMode};
 use serde::{Deserialize, Serialize};
 use specta::Type;
-use tauri::{AppHandle, Manager};
 
 const API_DOMAIN_1: &str = "www.cdnzack.cc";
 const API_DOMAIN_2: &str = "www.cdnhth.cc";
@@ -41,8 +40,11 @@ pub struct Config {
 }
 
 impl Config {
-    pub fn new(app: &AppHandle) -> eyre::Result<Self> {
-        let app_data_dir = app.path().app_data_dir()?;
+    /// 从 `app_data_dir/config.json` 读取配置，不存在则创建默认配置并写回。
+    ///
+    /// 桌面端传 Tauri 的 `app_data_dir`，命令行版传 XDG 配置目录。
+    pub fn load_or_create(app_data_dir: &Path) -> eyre::Result<Self> {
+        std::fs::create_dir_all(app_data_dir)?;
         let config_path = app_data_dir.join("config.json");
 
         let config = if config_path.exists() {
@@ -52,18 +54,18 @@ impl Config {
                 Ok(config) => config,
                 // 否则，将默认配置与文件中已有的配置合并
                 // 以免新版本添加了新的配置项，用户升级到新版本后，所有配置项都被重置
-                Err(_) => Config::merge_config(&config_string, &app_data_dir),
+                Err(_) => Config::merge_config(&config_string, app_data_dir),
             }
         } else {
-            Config::default(&app_data_dir)
+            Config::default(app_data_dir)
         };
-        config.save(app)?;
+        config.save(app_data_dir)?;
         Ok(config)
     }
 
-    pub fn save(&self, app: &AppHandle) -> eyre::Result<()> {
-        let resource_dir = app.path().app_data_dir()?;
-        let config_path = resource_dir.join("config.json");
+    pub fn save(&self, app_data_dir: &Path) -> eyre::Result<()> {
+        std::fs::create_dir_all(app_data_dir)?;
+        let config_path = app_data_dir.join("config.json");
         let config_string = serde_json::to_string_pretty(self)?;
         std::fs::write(config_path, config_string)?;
         Ok(())

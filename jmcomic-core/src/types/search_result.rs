@@ -3,7 +3,7 @@ use std::{collections::HashMap, path::PathBuf};
 use eyre::WrapErr;
 use serde::{Deserialize, Serialize};
 use specta::Type;
-use tauri::AppHandle;
+use crate::context::AppContext;
 use tracing::instrument;
 
 use crate::{
@@ -25,7 +25,7 @@ pub enum SearchResultVariant {
 
 impl SearchResultVariant {
     pub fn from_search_resp(
-        app: &AppHandle,
+        app: &AppContext,
         search_resp: SearchResp,
     ) -> eyre::Result<SearchResultVariant> {
         match search_resp {
@@ -52,7 +52,7 @@ pub struct SearchResult {
 impl SearchResult {
     #[instrument(level = "error", skip_all)]
     pub fn from_resp_data(
-        app: &AppHandle,
+        app: &AppContext,
         search_resp_data: SearchRespData,
     ) -> eyre::Result<SearchResult> {
         let id_to_dir_map = utils::create_id_to_dir_map(app)?;

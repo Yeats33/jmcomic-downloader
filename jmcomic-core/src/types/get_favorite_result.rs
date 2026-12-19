@@ -3,7 +3,7 @@ use std::{collections::HashMap, path::PathBuf};
 use eyre::WrapErr;
 use serde::{Deserialize, Serialize};
 use specta::Type;
-use tauri::AppHandle;
+use crate::context::AppContext;
 use tracing::instrument;
 
 use crate::{
@@ -26,7 +26,7 @@ pub struct GetFavoriteResult {
 impl GetFavoriteResult {
     #[instrument(level = "error", skip_all)]
     pub fn from_resp_data(
-        app: &AppHandle,
+        app: &AppContext,
         resp_data: GetFavoriteRespData,
     ) -> eyre::Result<GetFavoriteResult> {
         let id_to_dir_map = utils::create_id_to_dir_map(app)?;

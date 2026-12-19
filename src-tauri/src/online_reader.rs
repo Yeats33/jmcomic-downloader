@@ -7,12 +7,11 @@ use specta::Type;
 use tauri::{ipc::Channel, AppHandle, State};
 use tokio::sync::{watch, Semaphore};
 
-use crate::{
-    downloader::download_img_task::calculate_block_num,
-    errors::{CommandError, CommandResult},
-    extensions::AppHandleExt,
-    jm_client::IMAGE_DOMAIN,
-};
+use jmcomic_core::downloader::download_img_task::calculate_block_num;
+use jmcomic_core::errors::{CommandError, CommandResult};
+use jmcomic_core::jm_client::IMAGE_DOMAIN;
+
+use crate::ext::AppHandleExt;
 
 mod transfer;
 
@@ -120,7 +119,7 @@ pub async fn open_online_chapter(
         .ok_or_else(|| CommandError::from("打开在线章节失败", eyre!("在线阅读已关闭")))?
         .cancel
         .subscribe();
-    let client = app.get_jm_client().inner().clone();
+    let client = app.ctx().get_jm_client().clone();
     let result = tokio::select! {
         result = async {
             let (chapter, scramble) = tokio::try_join!(client.get_chapter(chapter_id), client.get_scramble_id(chapter_id))?;
@@ -170,7 +169,7 @@ pub async fn stream_online_page(
             .ok_or_else(|| CommandError::from("读取在线页面失败", eyre!("页码超出章节范围")))?;
         (page, session.cancel.subscribe(), session.slots.clone())
     };
-    let client = app.get_jm_client().inner().clone();
+    let client = app.ctx().get_jm_client().clone();
     let result = tokio::select! {
         result = async {
             let _permit = slots.acquire_owned().await?;

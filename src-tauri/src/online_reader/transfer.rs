@@ -1,7 +1,7 @@
 use bytes::Bytes;
 use eyre::{eyre, WrapErr};
 
-use crate::jm_client::JmClient;
+use jmcomic_core::jm_client::JmClient;
 
 const MAX_IMAGE_BYTES: usize = 64 * 1024 * 1024;
 

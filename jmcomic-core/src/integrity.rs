@@ -1,13 +1,13 @@
 use crate::{
-    cleanup, commands,
+    cleanup,
+    context::AppContext,
     downloader::{
         download_img_task::{calculate_block_num, save_img},
         download_task_state::DownloadTaskState,
         image_writes::ImageWrites,
     },
-    errors::{CommandError, CommandResult},
-    extensions::AppHandleExt,
     jm_client::IMAGE_DOMAIN,
+    ops,
     types::{ChapterInfo, Comic, DownloadFormat},
 };
 use eyre::{eyre, OptionExt, WrapErr};
@@ -18,7 +18,6 @@ use std::{
     path::{Path, PathBuf},
     sync::Arc,
 };
-use tauri::AppHandle;
 
 #[derive(Debug, Serialize, Type)]
 #[serde(rename_all = "camelCase")]
@@ -143,11 +142,11 @@ fn inspect_pages(directory: &Path, expected: Option<u32>) -> eyre::Result<(u32, 
 }
 
 fn local_chapter(
-    app: &AppHandle,
+    app: &AppContext,
     comic_id: i64,
     chapter_id: i64,
 ) -> eyre::Result<(PathBuf, PathBuf, Comic, ChapterInfo)> {
-    let comic = commands::get_downloaded_comics(app.clone())
+    let comic = ops::get_downloaded_comics(app)
         .into_iter()
         .find(|comic| comic.id == comic_id)
         .ok_or_eyre("本地库存中找不到这部漫画")?;
@@ -194,25 +193,16 @@ fn downloadable_names(names: Vec<String>) -> eyre::Result<Vec<String>> {
     Ok(result)
 }
 
-#[tauri::command]
-#[specta::specta]
-pub async fn inspect_chapter(
-    app: AppHandle,
-    comic_id: i64,
-    chapter_id: i64,
-    verify_remote: bool,
-) -> CommandResult<ChapterHealth> {
-    inspect(&app, comic_id, chapter_id, verify_remote)
-        .await
-        .map_err(|error| CommandError::from("检查库存失败", error))
-}
-async fn inspect(
-    app: &AppHandle,
+/// 检查某章节本地文件的完整性。
+///
+/// 从 `#[tauri::command]` 中抽出，桌面端与命令行版都可直接调用。
+pub async fn inspect(
+    app: &Arc<AppContext>,
     comic_id: i64,
     chapter_id: i64,
     verify_remote: bool,
 ) -> eyre::Result<ChapterHealth> {
-    let lookup = app.clone();
+    let lookup = Arc::clone(app);
     let (_root, directory, comic, chapter) =
         tokio::task::spawn_blocking(move || local_chapter(&lookup, comic_id, chapter_id)).await??;
     let mut warning = None;
@@ -341,19 +331,15 @@ fn repair_format(
     Ok(Some(manifest.map_or(fallback, |saved| saved.format)))
 }
 
-#[tauri::command]
-#[specta::specta]
-pub async fn repair_chapter_page(
-    app: AppHandle,
+/// 联网重新下载并替换某一页损坏/缺失的图片。
+///
+/// 从 `#[tauri::command]` 中抽出，桌面端与命令行版都可直接调用。
+pub async fn repair(
+    app: &Arc<AppContext>,
     comic_id: i64,
     chapter_id: i64,
     page: u32,
-) -> CommandResult<bool> {
-    repair(&app, comic_id, chapter_id, page)
-        .await
-        .map_err(|error| CommandError::from("修复页面失败", error))
-}
-async fn repair(app: &AppHandle, comic_id: i64, chapter_id: i64, page: u32) -> eyre::Result<bool> {
+) -> eyre::Result<bool> {
     if page == 0 {
         return Err(eyre!("页码必须大于零"));
     }
@@ -377,7 +363,7 @@ async fn repair(app: &AppHandle, comic_id: i64, chapter_id: i64, page: u32) -> e
     let lookup = app.clone();
     let (root, directory, _comic, _chapter) =
         tokio::task::spawn_blocking(move || local_chapter(&lookup, comic_id, chapter_id)).await??;
-    let client = app.get_jm_client().inner().clone();
+    let client = app.get_jm_client().clone();
     let (remote, scramble) = tokio::try_join!(
         client.get_chapter(chapter_id),
         client.get_scramble_id(chapter_id)

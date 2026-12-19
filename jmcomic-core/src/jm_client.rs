@@ -16,10 +16,10 @@ use reqwest_middleware::ClientWithMiddleware;
 use reqwest_retry::policies::ExponentialBackoff;
 use reqwest_retry::RetryTransientMiddleware;
 use serde_json::json;
-use tauri::AppHandle;
 use tracing::instrument;
 
-use crate::extensions::{AppHandleExt, EyreReportToMessage};
+use crate::config::Config;
+use crate::extensions::EyreReportToMessage;
 use crate::responses::{
     GetChapterRespData, GetComicRespData, GetFavoriteRespData, GetUserProfileRespData,
     GetWeeklyInfoRespData, GetWeeklyRespData, JmResp, RedirectRespData, SearchResp, SearchRespData,
@@ -70,7 +70,7 @@ impl ApiPath {
 
 #[derive(Clone)]
 pub struct JmClient {
-    app: AppHandle,
+    config: Arc<RwLock<Config>>,
     api_client: Arc<RwLock<ClientWithMiddleware>>,
     api_jar: Arc<Jar>,
     api_routing: Arc<ApiRouting>,
@@ -78,16 +78,16 @@ pub struct JmClient {
 }
 
 impl JmClient {
-    pub fn new(app: AppHandle) -> Self {
+    pub fn new(config: Arc<RwLock<Config>>) -> Self {
         let api_jar = Arc::new(Jar::default());
-        let api_client = create_api_client(&app, &api_jar);
+        let api_client = create_api_client(&config, &api_jar);
         let api_client = Arc::new(RwLock::new(api_client));
 
-        let img_client = create_img_client(&app);
+        let img_client = create_img_client(&config);
         let img_client = Arc::new(RwLock::new(img_client));
 
         Self {
-            app,
+            config,
             api_client,
             api_jar,
             api_routing: Arc::new(ApiRouting::default()),
@@ -96,10 +96,10 @@ impl JmClient {
     }
 
     pub fn reload_client(&self) {
-        let api_client = create_api_client(&self.app, &self.api_jar);
+        let api_client = create_api_client(&self.config, &self.api_jar);
         *self.api_client.write() = api_client;
         self.api_routing.reset();
-        let img_client = create_img_client(&self.app);
+        let img_client = create_img_client(&self.config);
         *self.img_client.write() = img_client;
     }
 
@@ -118,7 +118,7 @@ impl JmClient {
             utils::md5_hex(&format!("{ts}{APP_TOKEN_SECRET}"))
         };
 
-        let domains = self.app.get_config().read().get_api_domains();
+        let domains = self.config.read().get_api_domains();
         let api_domain = domains.first().ok_or_eyre("未配置 API 线路")?;
         let can_replay = method == reqwest::Method::GET || path == ApiPath::GetUserProfile;
         let path = path.as_str();
@@ -599,24 +599,23 @@ impl JmClient {
         Ok((image_data, format))
     }
 
-    pub(crate) fn image_request(&self, url: &str) -> reqwest_middleware::RequestBuilder {
+    pub fn image_request(&self, url: &str) -> reqwest_middleware::RequestBuilder {
         self.img_client.read().get(url)
             .header("user-agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/128.0.0.0 Safari/537.36")
     }
 }
 
-pub fn create_api_client(app: &AppHandle, jar: &Arc<Jar>) -> ClientWithMiddleware {
+pub fn create_api_client(config: &RwLock<Config>, jar: &Arc<Jar>) -> ClientWithMiddleware {
     let builder = reqwest::ClientBuilder::new()
         .cookie_provider(jar.clone())
         .connect_timeout(Duration::from_secs(5))
         .timeout(Duration::from_secs(15));
 
-    let proxy_mode = app.get_config().read().proxy_mode.clone();
+    let proxy_mode = config.read().proxy_mode.clone();
     let builder = match proxy_mode {
         ProxyMode::System => builder,
         ProxyMode::NoProxy => builder.no_proxy(),
         ProxyMode::Custom => {
-            let config = app.get_config();
             let config = config.read();
             let proxy_host = &config.proxy_host;
             let proxy_port = &config.proxy_port;
@@ -637,15 +636,14 @@ pub fn create_api_client(app: &AppHandle, jar: &Arc<Jar>) -> ClientWithMiddlewar
     reqwest_middleware::ClientBuilder::new(builder.build().unwrap()).build()
 }
 
-pub fn create_img_client(app: &AppHandle) -> ClientWithMiddleware {
+pub fn create_img_client(config: &RwLock<Config>) -> ClientWithMiddleware {
     let builder = reqwest::ClientBuilder::new();
 
-    let proxy_mode = app.get_config().read().proxy_mode.clone();
+    let proxy_mode = config.read().proxy_mode.clone();
     let builder = match proxy_mode {
         ProxyMode::System => builder,
         ProxyMode::NoProxy => builder.no_proxy(),
         ProxyMode::Custom => {
-            let config = app.get_config();
             let config = config.read();
             let proxy_host = &config.proxy_host;
             let proxy_port = &config.proxy_port;

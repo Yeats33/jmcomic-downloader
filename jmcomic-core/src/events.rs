@@ -2,14 +2,49 @@ use std::path::PathBuf;
 
 use serde::{Deserialize, Serialize};
 use specta::Type;
-use tauri_specta::Event;
 
 use crate::{
+    context::AppContext,
     downloader::download_task_state::DownloadTaskState,
     types::{ChapterInfo, Comic},
 };
 
-#[derive(Debug, Clone, Serialize, Deserialize, Type, Event)]
+/// 核心产生的所有事件的统一枚举。[`EventEmitter`](crate::context::EventEmitter)
+/// 接收它，由外层决定如何处理（打印、转成 Tauri 事件、推到 WebSocket 等）。
+#[derive(Debug, Clone)]
+pub enum AppEvent {
+    Download(DownloadEvent),
+    DownloadAllFavorites(DownloadAllFavoritesEvent),
+    UpdateDownloadedComics(UpdateDownloadedComicsEvent),
+    ExportCbz(ExportCbzEvent),
+    ExportPdf(ExportPdfEvent),
+    Log(LogEvent),
+}
+
+macro_rules! impl_emit {
+    ($ty:ident, $variant:ident) => {
+        impl $ty {
+            /// 把事件交给上下文的 [`EventEmitter`](crate::context::EventEmitter)。
+            ///
+            /// 保留与桌面端原本 `事件.emit(&app)` 相同的调用形式，只是 `app`
+            /// 现在是 [`AppContext`] 而不是 `AppHandle`。桌面端的 `tauri_specta::Event::emit`
+            /// 仍可通过完全限定语法 `tauri_specta::Event::emit(ev, &handle)` 调用。
+            pub fn emit(&self, app: &AppContext) {
+                app.emit(AppEvent::$variant(self.clone()));
+            }
+        }
+    };
+}
+
+impl_emit!(DownloadEvent, Download);
+impl_emit!(DownloadAllFavoritesEvent, DownloadAllFavorites);
+impl_emit!(UpdateDownloadedComicsEvent, UpdateDownloadedComics);
+impl_emit!(ExportCbzEvent, ExportCbz);
+impl_emit!(ExportPdfEvent, ExportPdf);
+impl_emit!(LogEvent, Log);
+
+#[derive(Debug, Clone, Serialize, Deserialize, Type)]
+#[cfg_attr(feature = "tauri-bindings", derive(tauri_specta::Event))]
 #[serde(tag = "event", content = "data")]
 pub enum DownloadEvent {
     #[serde(rename_all = "camelCase")]
@@ -41,7 +76,8 @@ pub enum DownloadEvent {
     },
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize, Type, Event)]
+#[derive(Debug, Clone, Serialize, Deserialize, Type)]
+#[cfg_attr(feature = "tauri-bindings", derive(tauri_specta::Event))]
 #[serde(tag = "event", content = "data")]
 pub enum DownloadAllFavoritesEvent {
     #[serde(rename_all = "camelCase")]
@@ -68,7 +104,8 @@ pub enum DownloadAllFavoritesEvent {
     GetComicsEnd,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize, Type, Event)]
+#[derive(Debug, Clone, Serialize, Deserialize, Type)]
+#[cfg_attr(feature = "tauri-bindings", derive(tauri_specta::Event))]
 #[serde(tag = "event", content = "data")]
 pub enum UpdateDownloadedComicsEvent {
     #[serde(rename_all = "camelCase")]
@@ -95,7 +132,8 @@ pub enum UpdateDownloadedComicsEvent {
     GetComicEnd,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize, Type, Event)]
+#[derive(Debug, Clone, Serialize, Deserialize, Type)]
+#[cfg_attr(feature = "tauri-bindings", derive(tauri_specta::Event))]
 #[serde(tag = "event", content = "data")]
 pub enum ExportCbzEvent {
     #[serde(rename_all = "camelCase")]
@@ -116,7 +154,8 @@ pub enum ExportCbzEvent {
     },
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize, Type, Event)]
+#[derive(Debug, Clone, Serialize, Deserialize, Type)]
+#[cfg_attr(feature = "tauri-bindings", derive(tauri_specta::Event))]
 #[serde(tag = "event", content = "data")]
 pub enum ExportPdfEvent {
     #[serde(rename_all = "camelCase")]
@@ -154,7 +193,8 @@ pub enum ExportPdfEvent {
     },
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize, Type, Event)]
+#[derive(Debug, Clone, Serialize, Deserialize, Type)]
+#[cfg_attr(feature = "tauri-bindings", derive(tauri_specta::Event))]
 #[serde(rename_all = "camelCase")]
 pub struct LogEvent {
     pub json_raw: String,

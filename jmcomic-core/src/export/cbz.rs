@@ -6,46 +6,45 @@ use std::{
 
 use eyre::{eyre, OptionExt, WrapErr};
 use rayon::iter::{IntoParallelIterator, ParallelIterator};
-use tauri::AppHandle;
-use tauri_specta::Event;
 use tracing::instrument;
 use zip::{write::SimpleFileOptions, ZipWriter};
 
 use crate::{
     config::ExportSkipMode,
+    context::AppContext,
     events::ExportCbzEvent,
     export::{
         get_downloaded_chapters, get_downloaded_chapters_by_ids, get_image_paths,
         ComicExportLockGuard, ExportFormat,
     },
-    extensions::{AppHandleExt, EyreReportToMessage},
+    extensions::EyreReportToMessage,
     types::{ChapterInfo, Comic, ComicInfo},
 };
 
-struct CbzErrorEventGuard {
+struct CbzErrorEventGuard<'a> {
     uuid: String,
-    app: AppHandle,
+    app: &'a AppContext,
     success: bool,
 }
 
-impl Drop for CbzErrorEventGuard {
+impl Drop for CbzErrorEventGuard<'_> {
     fn drop(&mut self) {
         if self.success {
             return;
         }
 
         let uuid = self.uuid.clone();
-        let _ = ExportCbzEvent::Error { uuid }.emit(&self.app);
+        let _ = ExportCbzEvent::Error { uuid }.emit(self.app);
     }
 }
 
 #[allow(clippy::cast_possible_wrap)]
 #[allow(clippy::cast_possible_truncation)]
 #[instrument(level = "error", skip_all, fields(comic_id = comic.id, comic_title = comic.name))]
-pub fn cbz(app: &AppHandle, comic: &Comic) -> eyre::Result<()> {
+pub fn cbz(app: &AppContext, comic: &Comic) -> eyre::Result<()> {
     let comic_id = comic.id;
     let comic_title = &comic.name;
-    let export_lock = app.get_export_lock().inner().clone();
+    let export_lock = app.get_export_lock().clone();
 
     if !export_lock.try_acquire(comic_id) {
         return Err(eyre!("漫画`{comic_title}`正在导出，请稍后再试"));
@@ -65,10 +64,10 @@ pub fn cbz(app: &AppHandle, comic: &Comic) -> eyre::Result<()> {
 #[allow(clippy::cast_possible_wrap)]
 #[allow(clippy::cast_possible_truncation)]
 #[instrument(level = "error", skip_all, fields(comic_id = comic.id, comic_title = comic.name))]
-pub fn cbz_chapters(app: &AppHandle, comic: &Comic, chapter_ids: Vec<i64>) -> eyre::Result<()> {
+pub fn cbz_chapters(app: &AppContext, comic: &Comic, chapter_ids: Vec<i64>) -> eyre::Result<()> {
     let comic_id = comic.id;
     let comic_title = &comic.name;
-    let export_lock = app.get_export_lock().inner().clone();
+    let export_lock = app.get_export_lock().clone();
 
     if !export_lock.try_acquire(comic_id) {
         return Err(eyre!("漫画`{comic_title}`正在导出，请稍后再试"));
@@ -88,7 +87,7 @@ pub fn cbz_chapters(app: &AppHandle, comic: &Comic, chapter_ids: Vec<i64>) -> ey
 #[allow(clippy::too_many_lines)]
 #[instrument(level = "error", skip_all, fields(skip_mode = ?skip_mode))]
 fn cbz_internal(
-    app: &AppHandle,
+    app: &AppContext,
     comic: &Comic,
     downloaded_chapters: Vec<ChapterInfo>,
     skip_mode: ExportSkipMode,
@@ -109,7 +108,7 @@ fn cbz_internal(
     // 如果success为false，drop时发送Error事件
     let mut error_event_guard = CbzErrorEventGuard {
         uuid: event_uuid.clone(),
-        app: app.clone(),
+        app,
         success: false,
     };
     // 用来记录导出进度
