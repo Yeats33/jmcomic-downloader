@@ -22,6 +22,152 @@
 - [安装配置和功能限制](https://github.com/Yeats33/jmcomic-downloader/blob/dsh-plugin/dsh-plugin/README.md)。当前版本针对 DSH **0.2.2-rc.1**；安装需要联网获取依赖。下载功能默认关闭，须先配置专用下载目录；AI 发起下载还需用户逐次审批。
 - 插件目前不包含登录、收藏、本地阅读、导出及下载队列恢复，也不迁移桌面应用的数据。
 
+# ⌨️ 命令行版（jmcomic-cli）
+
+本项目还提供独立的 **命令行版**，给没有图形界面的 Linux 服务器用：复用桌面版同一套下载 / 拼图还原 / 导出核心，**不依赖 Tauri、WebView、GTK、WebKit，也不需要显示器**，在没有 X / Wayland 的环境里可直接运行。代码在 [`cli` 分支](https://github.com/Yeats33/jmcomic-downloader/tree/cli/jmcomic-cli)，与桌面版共享 `jmcomic-core`，桌面版行为不变。
+
+> [!NOTE]
+> 命令行版使用自己独立的配置与数据目录（默认 `~/.config/jmcomic-cli`），**不会**读写桌面版的配置和下载数据。
+
+## 📦 安装
+
+在 [Release 页面](https://github.com/Yeats33/jmcomic-downloader/releases) 下载对应架构的 **musl 静态包**（`cli-v*` 标签），解压即用，无需任何运行时依赖：
+
+- `x86_64-unknown-linux-musl`：绝大多数 64 位 Linux 服务器
+- `aarch64-unknown-linux-musl`：ARM64 服务器 / 设备（如树莓派、部分云主机）
+
+```sh
+tar -xzf jmcomic-cli_0.1.0_x86_64-unknown-linux-musl.tar.gz
+cd jmcomic-cli_0.1.0_x86_64-unknown-linux-musl
+./jmcomic-cli --help
+```
+
+也可以自行编译（需要 Rust，不需要 Node / pnpm / 任何 GUI 库）：
+
+```sh
+git clone https://github.com/Yeats33/jmcomic-downloader.git
+cd jmcomic-downloader
+git checkout cli
+# 本地跑用系统 TLS 即可：
+cargo build --release -p jmcomic-cli
+# 想要跨发行版通用的静态包，用 rustls + musl：
+cargo build --release -p jmcomic-cli --no-default-features --features tls-rustls --target x86_64-unknown-linux-musl
+```
+
+## 🚀 常用命令
+
+```sh
+# 搜索（支持分页与排序：latest/view/picture/like）
+jmcomic-cli search 关键词 --page 1 --sort latest
+
+# 查看漫画信息与章节列表
+jmcomic-cli info 123456
+
+# 下载整部漫画（默认跳过已下载完成的章节，可断点续下）
+jmcomic-cli download 123456
+
+# 只下载指定章节（--chapter 可重复）
+jmcomic-cli download 123456 --chapter 100001 --chapter 100002
+
+# 下载到指定目录、调并发、走代理
+jmcomic-cli download 123456 -o /data/manga --chapter-concurrency 3 --img-concurrency 20 --proxy http://127.0.0.1:7890
+
+# 导出已下载的漫画：pdf / cbz / epub
+jmcomic-cli export 123456 --format pdf               # 每章一个 pdf
+jmcomic-cli export 123456 --format pdf --merge        # 整部合成一个 pdf（带章节目录）
+jmcomic-cli export 123456 --format epub --merge       # 整部合成一个 EPUB（带章节目录）
+jmcomic-cli export 123456 --format epub --epub-layout auto --epub-direction rtl
+
+# 查看配置文件路径 / 当前配置（已隐去密码）
+jmcomic-cli config path
+jmcomic-cli config show
+```
+
+### 🔐 登录（收藏夹相关功能需要）
+
+```sh
+# 交互式之外，推荐用标准输入传密码，避免密码进入命令行历史或环境变量
+echo '你的密码' | jmcomic-cli login --username 你的账号 --password-stdin
+
+# 登录后账号信息保存在配置文件里，后续命令会自动登录
+jmcomic-cli favorites list --folder 0 --page 1
+jmcomic-cli favorites download          # 下载整个收藏夹中所有漫画尚未下载的章节
+```
+
+> [!WARNING]
+> 配置文件 `config.json` 会保存明文账号密码，请自行注意文件权限（如 `chmod 600 ~/.config/jmcomic-cli/config.json`）。命令行版本身不会把账号、密码或 Cookie 打印到终端或日志。
+
+## ⚙️ 配置
+
+大部分设置既能写在配置文件里，也能用命令行参数或环境变量临时覆盖（优先级：命令行参数 > 环境变量 > 配置文件）：
+
+| 命令行参数 | 环境变量 | 说明 |
+| --- | --- | --- |
+| `--data-dir` | `JMCOMIC_DATA_DIR` | 配置与运行数据目录（含 `config.json`、下载队列、日志），默认 `~/.config/jmcomic-cli` |
+| `--output` / `-o` | `JMCOMIC_OUTPUT` | 下载输出目录 |
+| `--export-dir` | `JMCOMIC_EXPORT_DIR` | 导出输出目录 |
+| `--chapter-concurrency` | `JMCOMIC_CHAPTER_CONCURRENCY` | 章节并发数 |
+| `--img-concurrency` | `JMCOMIC_IMG_CONCURRENCY` | 单章节内图片并发数 |
+| `--format` | `JMCOMIC_FORMAT` | 图片保存格式（jpeg/png/webp） |
+| `--proxy-mode` / `--proxy` | `JMCOMIC_PROXY_MODE` / `JMCOMIC_PROXY` | 代理模式 / 自定义代理 |
+| `--username` | `JMCOMIC_USERNAME` | 账号 |
+| `--password` | `JMCOMIC_PASSWORD` | 密码（更安全的方式是 `login --password-stdin`） |
+| `--log-level` | `RUST_LOG` | 日志级别（error/warn/info/debug/trace，默认 info） |
+
+下载队列同样保存在数据目录的 `download-queue.json`，中断后重新运行会续下未完成的章节。
+
+## 🖥️ 无头服务器上定时追更
+
+命令行版适合无人值守：非 TTY（如 cron / systemd）环境下逐行输出纯文本进度方便记日志；失败时退出码非零；正常结果走标准输出、日志走标准错误。
+
+**cron 示例**（每天凌晨 3 点更新某几部漫画）：
+
+```sh
+# crontab -e
+0 3 * * * /usr/local/bin/jmcomic-cli -o /data/manga download 123456 >> /var/log/jmcomic.log 2>&1
+```
+
+**systemd service + timer 示例**：
+
+```ini
+# /etc/systemd/system/jmcomic-update.service
+[Unit]
+Description=jmcomic 追更
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+Environment=JMCOMIC_OUTPUT=/data/manga
+# 收藏夹追更需要登录：用凭据文件而非在此写明文
+EnvironmentFile=/etc/jmcomic-cli.env
+ExecStart=/usr/local/bin/jmcomic-cli favorites download
+```
+
+```ini
+# /etc/systemd/system/jmcomic-update.timer
+[Unit]
+Description=每天定时 jmcomic 追更
+
+[Timer]
+OnCalendar=*-*-* 03:00:00
+Persistent=true
+
+[Install]
+WantedBy=timers.target
+```
+
+```sh
+# /etc/jmcomic-cli.env（权限设为 600）
+JMCOMIC_USERNAME=你的账号
+JMCOMIC_PASSWORD=你的密码
+```
+
+```sh
+sudo chmod 600 /etc/jmcomic-cli.env
+sudo systemctl enable --now jmcomic-update.timer
+```
+
 # 🖥️ 图形界面
 
 ![image](https://github.com/user-attachments/assets/2ec6e5f9-a211-4325-8671-0a15f4bcba6c)
