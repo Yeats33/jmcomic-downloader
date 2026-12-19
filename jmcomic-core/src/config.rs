@@ -67,7 +67,16 @@ impl Config {
         std::fs::create_dir_all(app_data_dir)?;
         let config_path = app_data_dir.join("config.json");
         let config_string = serde_json::to_string_pretty(self)?;
-        std::fs::write(config_path, config_string)?;
+        std::fs::write(&config_path, config_string)?;
+
+        // The configuration contains the account password. Keep it private on
+        // Unix even when the process umask is permissive, and also repair the
+        // mode of an existing file after an upgrade.
+        #[cfg(unix)]
+        std::fs::set_permissions(
+            &config_path,
+            std::os::unix::fs::PermissionsExt::from_mode(0o600),
+        )?;
         Ok(())
     }
 
@@ -216,6 +225,23 @@ mod tests {
 
             assert_eq!(restored.online_reader_prefetch_pages, pages);
         }
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn config_file_is_private_on_unix() {
+        use std::os::unix::fs::PermissionsExt;
+
+        let dir = std::env::temp_dir().join(format!("jmcomic-config-test-{}", uuid::Uuid::new_v4()));
+        let config = Config::default(&dir);
+        config.save(&dir).unwrap();
+        let mode = std::fs::metadata(dir.join("config.json"))
+            .unwrap()
+            .permissions()
+            .mode()
+            & 0o777;
+        assert_eq!(mode, 0o600);
+        std::fs::remove_dir_all(dir).unwrap();
     }
 }
 
