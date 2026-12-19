@@ -578,7 +578,7 @@ impl DownloadTask {
     async fn sleep_between_chapter(&self) {
         let mut remaining_sec = self.app.get_config().read().chapter_download_interval_sec;
         while remaining_sec > 0 {
-            let _ = DownloadEvent::Sleeping {
+            DownloadEvent::Sleeping {
                 chapter_id: self.chapter_info.chapter_id,
                 remaining_sec,
             }
@@ -662,7 +662,7 @@ impl DownloadTask {
     }
 
     pub fn emit_download_task_update_event(&self) {
-        let _ = DownloadEvent::TaskUpdate {
+        DownloadEvent::TaskUpdate {
             chapter_id: self.chapter_info.chapter_id,
             state: *self.state_sender.borrow(),
             downloaded_img_count: self.downloaded_img_count.load(Ordering::Relaxed),
@@ -672,7 +672,7 @@ impl DownloadTask {
     }
 
     pub(super) fn emit_download_task_create_event(&self) {
-        let _ = DownloadEvent::TaskCreate {
+        DownloadEvent::TaskCreate {
             state: *self.state_sender.borrow(),
             comic: Box::new(self.comic.as_ref().clone()),
             chapter_info: Box::new(self.chapter_info.as_ref().clone()),

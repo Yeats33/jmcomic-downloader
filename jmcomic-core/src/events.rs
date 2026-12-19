@@ -18,6 +18,7 @@ pub enum AppEvent {
     UpdateDownloadedComics(UpdateDownloadedComicsEvent),
     ExportCbz(ExportCbzEvent),
     ExportPdf(ExportPdfEvent),
+    ExportEpub(ExportEpubEvent),
     Log(LogEvent),
 }
 
@@ -41,6 +42,7 @@ impl_emit!(DownloadAllFavoritesEvent, DownloadAllFavorites);
 impl_emit!(UpdateDownloadedComicsEvent, UpdateDownloadedComics);
 impl_emit!(ExportCbzEvent, ExportCbz);
 impl_emit!(ExportPdfEvent, ExportPdf);
+impl_emit!(ExportEpubEvent, ExportEpub);
 impl_emit!(LogEvent, Log);
 
 #[derive(Debug, Clone, Serialize, Deserialize, Type)]
@@ -187,6 +189,28 @@ pub enum ExportPdfEvent {
     MergeError { uuid: String },
     #[serde(rename_all = "camelCase")]
     MergeEnd {
+        uuid: String,
+        comic_id: i64,
+        chapter_export_dir: PathBuf,
+    },
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, Type)]
+#[cfg_attr(feature = "tauri-bindings", derive(tauri_specta::Event))]
+#[serde(tag = "event", content = "data")]
+pub enum ExportEpubEvent {
+    #[serde(rename_all = "camelCase")]
+    Start {
+        uuid: String,
+        comic_title: String,
+        total: u32,
+    },
+    #[serde(rename_all = "camelCase")]
+    Progress { uuid: String, current: u32 },
+    #[serde(rename_all = "camelCase")]
+    Error { uuid: String },
+    #[serde(rename_all = "camelCase")]
+    End {
         uuid: String,
         comic_id: i64,
         chapter_export_dir: PathBuf,

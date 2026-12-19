@@ -182,7 +182,7 @@ impl DownloadManager {
             #[allow(clippy::cast_precision_loss)]
             let mega_byte_per_sec = byte_per_sec as f64 / 1024.0 / 1024.0;
             let speed = format!("{mega_byte_per_sec:.2}MB/s");
-            let _ = DownloadEvent::Speed { speed }.emit(&app);
+            DownloadEvent::Speed { speed }.emit(&app);
         }
     }
 
@@ -307,7 +307,7 @@ impl DownloadManager {
 
     pub fn complete_delete_download_task(&self, chapter_id: i64) {
         self.download_tasks.write().remove(&chapter_id);
-        let _ = DownloadEvent::TaskDelete { chapter_id }.emit(&self.app);
+        DownloadEvent::TaskDelete { chapter_id }.emit(&self.app);
     }
 
     pub fn chapter_ids_of_comic(&self, comic_dir: &Path) -> Vec<i64> {

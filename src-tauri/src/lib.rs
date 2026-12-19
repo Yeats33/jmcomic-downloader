@@ -3,7 +3,7 @@ use std::sync::Arc;
 
 use eyre::WrapErr;
 use jmcomic_core::events::{
-    DownloadAllFavoritesEvent, DownloadEvent, ExportCbzEvent, ExportPdfEvent,
+    DownloadAllFavoritesEvent, DownloadEvent, ExportCbzEvent, ExportEpubEvent, ExportPdfEvent,
     LogEvent, UpdateDownloadedComicsEvent,
 };
 use jmcomic_core::{install_custom_eyre_handler, AppContext, AppEvent, Config, Dirs, EventEmitter};
@@ -36,6 +36,7 @@ impl EventEmitter for TauriEmitter {
             AppEvent::UpdateDownloadedComics(e) => tauri_specta::Event::emit(&e, &self.app),
             AppEvent::ExportCbz(e) => tauri_specta::Event::emit(&e, &self.app),
             AppEvent::ExportPdf(e) => tauri_specta::Event::emit(&e, &self.app),
+            AppEvent::ExportEpub(e) => tauri_specta::Event::emit(&e, &self.app),
             AppEvent::Log(e) => tauri_specta::Event::emit(&e, &self.app),
         };
     }
@@ -99,6 +100,7 @@ fn specta_builder() -> tauri_specta::Builder<Wry> {
             UpdateDownloadedComicsEvent,
             ExportCbzEvent,
             ExportPdfEvent,
+            ExportEpubEvent,
             LogEvent,
         ])
 }

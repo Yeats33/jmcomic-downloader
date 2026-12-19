@@ -38,7 +38,7 @@ impl Drop for PdfCreateErrorEventGuard<'_> {
         }
 
         let uuid = self.uuid.clone();
-        let _ = ExportPdfEvent::CreateError { uuid }.emit(self.app);
+        ExportPdfEvent::CreateError { uuid }.emit(self.app);
     }
 }
 
@@ -55,7 +55,7 @@ impl Drop for PdfMergeErrorEventGuard<'_> {
         }
 
         let uuid = self.uuid.clone();
-        let _ = ExportPdfEvent::MergeError { uuid }.emit(self.app);
+        ExportPdfEvent::MergeError { uuid }.emit(self.app);
     }
 }
 
@@ -144,7 +144,7 @@ pub fn pdf_single(app: &AppContext, comic: &Comic) -> eyre::Result<()> {
 
     let create_event_uuid = uuid::Uuid::new_v4().to_string();
     // 发送开始创建pdf事件
-    let _ = ExportPdfEvent::CreateStart {
+    ExportPdfEvent::CreateStart {
         uuid: create_event_uuid.clone(),
         comic_title: comic.name.clone(),
         total: downloaded_chapters.len() as u32,
@@ -192,7 +192,7 @@ pub fn pdf_single(app: &AppContext, comic: &Comic) -> eyre::Result<()> {
     // 标记为成功，后面drop时就不会发送CreateError事件
     create_error_event_guard.success = true;
     // 发送创建pdf完成事件(导出目录是导出目录根目录)
-    let _ = ExportPdfEvent::CreateEnd {
+    ExportPdfEvent::CreateEnd {
         uuid: create_event_uuid,
         comic_id: comic.id,
         chapter_export_dir: export_dir.clone(),
@@ -281,7 +281,7 @@ fn create_chapter_pdfs(
             // 更新创建pdf的进度
             let current = current.fetch_add(1, std::sync::atomic::Ordering::Relaxed) + 1;
             // 发送创建pdf进度事件
-            let _ = ExportPdfEvent::CreateProgress {
+            ExportPdfEvent::CreateProgress {
                 uuid: event_uuid.to_string(),
                 current,
             }
@@ -307,7 +307,7 @@ fn pdf_internal(
 ) -> eyre::Result<()> {
     let create_event_uuid = uuid::Uuid::new_v4().to_string();
     // 发送开始创建pdf事件
-    let _ = ExportPdfEvent::CreateStart {
+    ExportPdfEvent::CreateStart {
         uuid: create_event_uuid.clone(),
         comic_title: comic.name.clone(),
         total: downloaded_chapters.len() as u32,
@@ -389,7 +389,7 @@ fn pdf_internal(
                 }
                 // 更新进度
                 let current = created_count.fetch_add(1, std::sync::atomic::Ordering::Relaxed) + 1;
-                let _ = ExportPdfEvent::CreateProgress {
+                ExportPdfEvent::CreateProgress {
                     uuid: create_event_uuid.clone(),
                     current,
                 }
@@ -412,7 +412,7 @@ fn pdf_internal(
             chapter_with_pdf_path.lock().push((chapter_info, pdf_path));
             // 发送创建pdf进度事件
             let current = created_count.fetch_add(1, std::sync::atomic::Ordering::Relaxed) + 1;
-            let _ = ExportPdfEvent::CreateProgress {
+            ExportPdfEvent::CreateProgress {
                 uuid: create_event_uuid.clone(),
                 current,
             }
@@ -426,7 +426,7 @@ fn pdf_internal(
     create_error_event_guard.success = true;
 
     // 发送创建pdf完成事件
-    let _ = ExportPdfEvent::CreateEnd {
+    ExportPdfEvent::CreateEnd {
         uuid: create_event_uuid,
         comic_id: comic.id,
         chapter_export_dir: pdf_export_dir.clone(),
@@ -458,7 +458,7 @@ fn merge_pdf_files(
 
     let merge_event_uuid = uuid::Uuid::new_v4().to_string();
     // 发送开始合并pdf事件
-    let _ = ExportPdfEvent::MergeStart {
+    ExportPdfEvent::MergeStart {
         uuid: merge_event_uuid.clone(),
         comic_title: comic.name.clone(),
         total: 1,
@@ -481,7 +481,7 @@ fn merge_pdf_files(
     merge_pdf_file(chapter_pdf_paths, &save_path).wrap_err("合并pdf失败")?;
 
     // 发送合并pdf进度事件
-    let _ = ExportPdfEvent::MergeProgress {
+    ExportPdfEvent::MergeProgress {
         uuid: merge_event_uuid.clone(),
         current: 1,
     }
@@ -489,7 +489,7 @@ fn merge_pdf_files(
     // 标记为成功，后面drop时就不会发送MergeError事件
     merge_error_event_guard.success = true;
     // 发送合并pdf完成事件
-    let _ = ExportPdfEvent::MergeEnd {
+    ExportPdfEvent::MergeEnd {
         uuid: merge_event_uuid,
         comic_id: comic.id,
         chapter_export_dir: save_path,

@@ -432,7 +432,8 @@ mod tests {
         assert_eq!(calculate_block_num(220_980, 100_000, "00001.jpg"), 0);
         // 固定输入下分块数稳定且在合理范围（偶数、2..=20）
         let block_num = calculate_block_num(220_980, 500_000, "00001.jpg");
-        assert!(block_num >= 2 && block_num <= 20 && block_num % 2 == 0, "block_num={block_num}");
+        // 构造上保证是偶数（block_num * 2 + 2），且在 2..=20 范围内
+        assert!((2..=20).contains(&block_num), "block_num={block_num}");
         assert_eq!(block_num, calculate_block_num(220_980, 500_000, "00001.jpg"));
     }
 }

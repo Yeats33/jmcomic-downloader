@@ -328,6 +328,7 @@ export const events = __makeEvents__<{
 downloadAllFavoritesEvent: DownloadAllFavoritesEvent,
 downloadEvent: DownloadEvent,
 exportCbzEvent: ExportCbzEvent,
+exportEpubEvent: ExportEpubEvent,
 exportPdfEvent: ExportPdfEvent,
 logEvent: LogEvent,
 updateDownloadedComicsEvent: UpdateDownloadedComicsEvent
@@ -335,6 +336,7 @@ updateDownloadedComicsEvent: UpdateDownloadedComicsEvent
 downloadAllFavoritesEvent: "download-all-favorites-event",
 downloadEvent: "download-event",
 exportCbzEvent: "export-cbz-event",
+exportEpubEvent: "export-epub-event",
 exportPdfEvent: "export-pdf-event",
 logEvent: "log-event",
 updateDownloadedComicsEvent: "update-downloaded-comics-event"
@@ -381,6 +383,7 @@ export type DownloadEvent = { event: "QueueOrder"; data: { chapterIds: number[] 
 export type DownloadFormat = "Jpeg" | "Png" | "Webp"
 export type DownloadTaskState = "Pending" | "Downloading" | "Paused" | "Cancelled" | "Completed" | "Failed"
 export type ExportCbzEvent = { event: "Start"; data: { uuid: string; comicTitle: string; total: number } } | { event: "Progress"; data: { uuid: string; current: number } } | { event: "Error"; data: { uuid: string } } | { event: "End"; data: { uuid: string; comicId: number; chapterExportDir: string } }
+export type ExportEpubEvent = { event: "Start"; data: { uuid: string; comicTitle: string; total: number } } | { event: "Progress"; data: { uuid: string; current: number } } | { event: "Error"; data: { uuid: string } } | { event: "End"; data: { uuid: string; comicId: number; chapterExportDir: string } }
 export type ExportPdfEvent = { event: "CreateStart"; data: { uuid: string; comicTitle: string; total: number } } | { event: "CreateProgress"; data: { uuid: string; current: number } } | { event: "CreateError"; data: { uuid: string } } | { event: "CreateEnd"; data: { uuid: string; comicId: number; chapterExportDir: string } } | { event: "MergeStart"; data: { uuid: string; comicTitle: string; total: number } } | { event: "MergeProgress"; data: { uuid: string; current: number } } | { event: "MergeError"; data: { uuid: string } } | { event: "MergeEnd"; data: { uuid: string; comicId: number; chapterExportDir: string } }
 /**
  * 导出跳过模式

@@ -1,4 +1,5 @@
 mod cbz;
+mod epub;
 mod pdf;
 
 use std::{
@@ -8,6 +9,7 @@ use std::{
 };
 
 pub use cbz::{cbz, cbz_chapters};
+pub use epub::{epub, epub_chapters, epub_single, EpubLayout, EpubOptions, ReadingDirection};
 use eyre::WrapErr;
 use parking_lot::Mutex;
 pub use pdf::{pdf, pdf_chapters, pdf_single};
@@ -60,6 +62,7 @@ impl Drop for ComicExportLockGuard {
 pub enum ExportFormat {
     Pdf,
     Cbz,
+    Epub,
 }
 
 impl ExportFormat {
@@ -67,6 +70,7 @@ impl ExportFormat {
         match self {
             ExportFormat::Pdf => "pdf",
             ExportFormat::Cbz => "cbz",
+            ExportFormat::Epub => "epub",
         }
     }
 }

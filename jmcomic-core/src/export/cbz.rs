@@ -34,7 +34,7 @@ impl Drop for CbzErrorEventGuard<'_> {
         }
 
         let uuid = self.uuid.clone();
-        let _ = ExportCbzEvent::Error { uuid }.emit(self.app);
+        ExportCbzEvent::Error { uuid }.emit(self.app);
     }
 }
 
@@ -99,7 +99,7 @@ fn cbz_internal(
     };
     let event_uuid = uuid::Uuid::new_v4().to_string();
     // 发送开始导出cbz事件
-    let _ = ExportCbzEvent::Start {
+    ExportCbzEvent::Start {
         uuid: event_uuid.clone(),
         comic_title: comic.name.clone(),
         total: downloaded_chapters.len() as u32,
@@ -174,7 +174,7 @@ fn cbz_internal(
         if should_skip {
             // 更新进度
             let current = current.fetch_add(1, std::sync::atomic::Ordering::Relaxed) + 1;
-            let _ = ExportCbzEvent::Progress {
+            ExportCbzEvent::Progress {
                 uuid: event_uuid.clone(),
                 current,
             }
@@ -234,7 +234,7 @@ fn cbz_internal(
         // 更新导出cbz的进度
         let current = current.fetch_add(1, std::sync::atomic::Ordering::Relaxed) + 1;
         // 发送导出cbz进度事件
-        let _ = ExportCbzEvent::Progress {
+        ExportCbzEvent::Progress {
             uuid: event_uuid.clone(),
             current,
         }
@@ -245,7 +245,7 @@ fn cbz_internal(
     // 标记为成功，后面drop时就不会发送Error事件
     error_event_guard.success = true;
     // 发送导出cbz完成事件
-    let _ = ExportCbzEvent::End {
+    ExportCbzEvent::End {
         uuid: event_uuid,
         comic_id: comic.id,
         chapter_export_dir: cbz_export_dir,

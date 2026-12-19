@@ -9,8 +9,8 @@ use jmcomic_core::types::{Comic, SearchResultVariant};
 use jmcomic_core::{export, ops, AppContext};
 
 use crate::cli::{
-    ConfigCommand, DownloadArgs, ExportArgs, ExportFormatArg, FavoritesCommand, GlobalOpts, InfoArgs,
-    LoginArgs, SearchArgs,
+    ConfigCommand, DownloadArgs, EpubDirectionArg, EpubLayoutArg, ExportArgs, ExportFormatArg,
+    FavoritesCommand, GlobalOpts, InfoArgs, LoginArgs, SearchArgs,
 };
 use crate::progress::{self, DownloadOutcome};
 use crate::runtime;
@@ -118,7 +118,7 @@ pub async fn info(global: &GlobalOpts, args: &InfoArgs) -> Result<()> {
         println!("简介：{}", comic.description.trim());
     }
     println!("章节（共 {} 话）：", comic.chapter_infos.len());
-    println!("  {:>4}  {:>10}  {}", "序号", "章节ID", "标题");
+    println!("  {:>4}  {:>10}  标题", "序号", "章节ID");
     for ch in &comic.chapter_infos {
         let mark = if ch.is_downloaded == Some(true) {
             "  [已下载]"
@@ -335,15 +335,29 @@ pub async fn export(global: &GlobalOpts, args: &ExportArgs) -> Result<()> {
             }
         }
         ExportFormatArg::Epub => {
-            // EPUB 导出在后续提交加入；这里读取 epub 相关参数以避免未使用告警。
-            let _ = (
-                args.epub_direction,
-                args.epub_layout,
-                args.epub_jpeg,
-                args.merge,
-                &chapters,
-            );
-            bail!("EPUB 导出将在后续提交加入");
+            use jmcomic_core::export::{EpubLayout, EpubOptions, ReadingDirection};
+            let direction = match args.epub_direction {
+                Some(EpubDirectionArg::Ltr) => ReadingDirection::Ltr,
+                Some(EpubDirectionArg::Rtl) | None => ReadingDirection::Rtl,
+            };
+            let layout = match args.epub_layout {
+                Some(EpubLayoutArg::Reflow) => EpubLayout::Reflowable,
+                Some(EpubLayoutArg::Auto) => EpubLayout::Auto,
+                Some(EpubLayoutArg::Fixed) | None => EpubLayout::Fixed,
+            };
+            let options = EpubOptions {
+                direction,
+                layout,
+                convert_webp_to_jpeg: args.epub_jpeg,
+            };
+            if !chapters.is_empty() {
+                export::epub_chapters(&ctx, &comic, chapters, options)
+                    .wrap_err("导出 EPUB 失败")?;
+            } else if args.merge {
+                export::epub_single(&ctx, &comic, options).wrap_err("导出单文件 EPUB 失败")?;
+            } else {
+                export::epub(&ctx, &comic, options).wrap_err("导出 EPUB 失败")?;
+            }
         }
     }
 
