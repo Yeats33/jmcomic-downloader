@@ -1,13 +1,12 @@
 use serde::{Deserialize, Serialize};
 use specta::Type;
-use yaserde::{YaDeserialize, YaSerialize};
+use yaserde::YaSerialize;
 
 use super::{ChapterInfo, Comic};
 
 /// <https://wiki.kavitareader.com/guides/metadata/comics>/
-#[allow(unreachable_code)]
 #[derive(
-    Default, Debug, Clone, PartialEq, Serialize, Deserialize, Type, YaSerialize, YaDeserialize,
+    Default, Debug, Clone, PartialEq, Serialize, Deserialize, Type, YaSerialize,
 )]
 #[serde(rename_all = "camelCase")]
 pub struct ComicInfo {
