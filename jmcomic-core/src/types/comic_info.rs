@@ -5,6 +5,7 @@ use yaserde::{YaDeserialize, YaSerialize};
 use super::{ChapterInfo, Comic};
 
 /// <https://wiki.kavitareader.com/guides/metadata/comics>/
+#[allow(unreachable_code)]
 #[derive(
     Default, Debug, Clone, PartialEq, Serialize, Deserialize, Type, YaSerialize, YaDeserialize,
 )]
