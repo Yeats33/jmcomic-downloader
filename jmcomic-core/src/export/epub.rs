@@ -303,8 +303,10 @@ struct EpubMeta {
 
 fn comic_meta(comic: &Comic, chapter: Option<&ChapterInfo>) -> EpubMeta {
     let title = match chapter {
-        Some(ch) => format!("{} - {}", comic.name, ch.chapter_title),
-        None => comic.name.clone(),
+        Some(ch) if comic.chapter_infos.len() > 1 => export_title(&comic.name, &ch.chapter_title, true),
+        // A one-chapter work is already a complete title. Chapter numbering
+        // remains available in the navigation and chapter metadata.
+        Some(_) | None => comic.name.clone(),
     };
     let series = chapter.map(|ch| (comic.name.clone(), ch.order));
     EpubMeta {
@@ -321,6 +323,14 @@ fn comic_meta(comic: &Comic, chapter: Option<&ChapterInfo>) -> EpubMeta {
         date: None,
         cover_path: comic.get_cover_path().ok().filter(|p| p.exists()),
         series,
+    }
+}
+
+fn export_title(work_title: &str, chapter_title: &str, include_chapter: bool) -> String {
+    if include_chapter {
+        format!("{work_title} - {chapter_title}")
+    } else {
+        work_title.to_string()
     }
 }
 
@@ -960,6 +970,13 @@ mod tests {
         assert!(opf.contains("rendition:layout-reflowable"));
 
         std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn single_chapter_title_keeps_work_name_and_merge_keeps_chapter_titles() {
+        assert_eq!(export_title("作品原名", "第1话", false), "作品原名");
+        assert_eq!(export_title("作品原名", "第1话", true), "作品原名 - 第1话");
+        assert!(!export_title("作品原名", "Chapter 1", false).contains("Chapter 1"));
     }
 
     /// 生成一本样例 EPUB 到稳定路径，供外部 epubcheck 校验。默认忽略，

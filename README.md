@@ -80,6 +80,7 @@ jmcomic-cli export 123456 --format epub --epub-layout auto --epub-direction rtl
 
 # 一次性流程：使用独立目录搜索、查看详情、下载指定章节并导出 EPUB
 jmcomic-cli --data-dir /tmp/jm-data --output /tmp/jm-books search "关键词"
+# 对搜索结果逐项运行 info，比较总话数、版本标签、清晰度和汉化来源后再选 ID
 jmcomic-cli --data-dir /tmp/jm-data --output /tmp/jm-books info 123456
 jmcomic-cli --data-dir /tmp/jm-data --output /tmp/jm-books download 123456 --chapter 100001
 jmcomic-cli --data-dir /tmp/jm-data --output /tmp/jm-books --export-dir /tmp/jm-export \
@@ -124,6 +125,8 @@ jmcomic-cli favorites download          # 下载整个收藏夹中所有漫画�
 下载队列同样保存在数据目录的 `download-queue.json`，中断后重新运行会续下未完成的章节。
 
 `export` 子命令的 `--format` 仅指定导出格式。下载图片格式使用全局 `--image-format`，避免两个选项产生歧义。每次命令完成后退出，适合 cron 或 systemd timer 按需唤醒。遇到失败时保留 stderr 和退出码，重点检查 `搜索失败`、`获取漫画信息失败`、`CDN 图片请求失败` 或 `CDN 图片重试请求失败`，切换 `--proxy-mode` 或稍后有限重试，切勿把非零退出当成成功。
+
+只有明确指定 `--merge` 才会把已下载章节合并为一本 EPUB/PDF，主标题使用作品原名，章节标题进入目录和章节元数据。单话作品的导出标题也只使用作品原名。不要依据文件名推断官方册次关系，先用详情中的原始标题、作者、章节和版本字段比较。官方出版物明确分册时保留独立书名。制作前可筛选完整、高画质、汉化版本，并人工复核明显广告页和重复推广页。
 
 ## 🖥️ 无头服务器上定时追更
 
