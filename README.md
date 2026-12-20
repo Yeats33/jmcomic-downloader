@@ -78,6 +78,13 @@ jmcomic-cli export 123456 --format pdf --merge        # 整部合成一个 pdf�
 jmcomic-cli export 123456 --format epub --merge       # 整部合成一个 EPUB（带章节目录）
 jmcomic-cli export 123456 --format epub --epub-layout auto --epub-direction rtl
 
+# 一次性流程：使用独立目录搜索、查看详情、下载指定章节并导出 EPUB
+jmcomic-cli --data-dir /tmp/jm-data --output /tmp/jm-books search "关键词"
+jmcomic-cli --data-dir /tmp/jm-data --output /tmp/jm-books info 123456
+jmcomic-cli --data-dir /tmp/jm-data --output /tmp/jm-books download 123456 --chapter 100001
+jmcomic-cli --data-dir /tmp/jm-data --output /tmp/jm-books --export-dir /tmp/jm-export \
+  export 123456 --format epub --chapter 100001 --epub-layout fixed
+
 # 查看配置文件路径 / 当前配置（已隐去密码）
 jmcomic-cli config path
 jmcomic-cli config show
@@ -108,13 +115,15 @@ jmcomic-cli favorites download          # 下载整个收藏夹中所有漫画�
 | `--export-dir` | `JMCOMIC_EXPORT_DIR` | 导出输出目录 |
 | `--chapter-concurrency` | `JMCOMIC_CHAPTER_CONCURRENCY` | 章节并发数 |
 | `--img-concurrency` | `JMCOMIC_IMG_CONCURRENCY` | 单章节内图片并发数 |
-| `--format` | `JMCOMIC_FORMAT` | 图片保存格式（jpeg/png/webp） |
+| `--image-format` | `JMCOMIC_FORMAT` | 下载时的图片保存格式（jpeg/png/webp） |
 | `--proxy-mode` / `--proxy` | `JMCOMIC_PROXY_MODE` / `JMCOMIC_PROXY` | 代理模式 / 自定义代理 |
 | `--username` | `JMCOMIC_USERNAME` | 账号 |
 | `--password` | `JMCOMIC_PASSWORD` | 密码（更安全的方式是 `login --password-stdin`） |
 | `--log-level` | `RUST_LOG` | 日志级别（error/warn/info/debug/trace，默认 info） |
 
 下载队列同样保存在数据目录的 `download-queue.json`，中断后重新运行会续下未完成的章节。
+
+`export` 子命令的 `--format` 仅指定导出格式。下载图片格式使用全局 `--image-format`，避免两个选项产生歧义。每次命令完成后退出，适合 cron 或 systemd timer 按需唤醒。遇到失败时保留 stderr 和退出码，重点检查 `搜索失败`、`获取漫画信息失败`、`CDN 图片请求失败` 或 `CDN 图片重试请求失败`，切换 `--proxy-mode` 或稍后有限重试，切勿把非零退出当成成功。
 
 ## 🖥️ 无头服务器上定时追更
 

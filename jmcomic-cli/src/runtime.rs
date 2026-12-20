@@ -51,7 +51,7 @@ pub fn load_config(data_dir: &Path, global: &GlobalOpts) -> Result<Config> {
     if let Some(n) = global.img_concurrency {
         config.img_concurrency = n.max(1);
     }
-    if let Some(format) = global.format {
+    if let Some(format) = global.image_format {
         config.download_format = format.into();
     }
     if let Some(mode) = global.proxy_mode {

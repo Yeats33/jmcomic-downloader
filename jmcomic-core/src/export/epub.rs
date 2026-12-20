@@ -316,7 +316,9 @@ fn comic_meta(comic: &Comic, chapter: Option<&ChapterInfo>) -> EpubMeta {
         subjects: comic.tags.iter().filter(|t| !t.trim().is_empty()).cloned().collect(),
         description: non_empty(&comic.description),
         source: Some(format!("https://18comic.vip/album/{}", comic.id)),
-        date: date_from_addtime(&comic.addtime),
+        // JM's addtime is a site ingestion/update timestamp, not a verified
+        // publication date. Keep it out of dc:date to avoid misleading readers.
+        date: None,
         cover_path: comic.get_cover_path().ok().filter(|p| p.exists()),
         series,
     }
@@ -821,30 +823,6 @@ fn xml_escape(s: &str) -> String {
     out
 }
 
-/// 把 JM 的 addtime 解析为 W3CDTF 日期（YYYY-MM-DD）。无法解析则返回 None（不猜测）。
-fn date_from_addtime(addtime: &str) -> Option<String> {
-    let trimmed = addtime.trim();
-    if trimmed.is_empty() {
-        return None;
-    }
-    // addtime 通常是 Unix 秒时间戳字符串
-    if let Ok(secs) = trimmed.parse::<i64>() {
-        if secs > 0 {
-            let (y, m, d) = civil_from_days(secs.div_euclid(86_400));
-            return Some(format!("{y:04}-{m:02}-{d:02}"));
-        }
-        return None;
-    }
-    // 退而求其次：形如 YYYY-MM-DD... 的字符串取前 10 位
-    if trimmed.len() >= 10 {
-        let head = &trimmed[..10];
-        if head.as_bytes()[4] == b'-' && head.as_bytes()[7] == b'-' {
-            return Some(head.to_string());
-        }
-    }
-    None
-}
-
 fn now_w3cdtf() -> String {
     let secs = SystemTime::now()
         .duration_since(UNIX_EPOCH)
@@ -905,7 +883,7 @@ mod tests {
             subjects: vec!["标签1".to_string(), "标签2 & <符号>".to_string()],
             description: Some("简介 <含特殊字符 & 引号\">".to_string()),
             source: Some("https://18comic.vip/album/12345".to_string()),
-            date: Some("2021-01-02".to_string()),
+            date: None,
             cover_path: Some(cover),
             series: Some(("测试漫画".to_string(), 1)),
         };
@@ -975,6 +953,7 @@ mod tests {
         assert!(opf.contains("<meta property=\"dcterms:modified\">"));
         assert!(opf.contains("belongs-to-collection"));
         assert!(opf.contains("<dc:creator"));
+        assert!(!opf.contains("<dc:date>"), "站点收录时间不可伪装成出版日期");
         // 转义正确：不能出现裸的 & 或 <含 在 description 文本里
         assert!(opf.contains("&amp;") && opf.contains("&lt;"));
         // Auto 模式下细高页被标为流式

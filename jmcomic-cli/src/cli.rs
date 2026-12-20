@@ -47,9 +47,9 @@ pub struct GlobalOpts {
     #[arg(long, env = "JMCOMIC_IMG_CONCURRENCY", global = true, value_name = "N")]
     pub img_concurrency: Option<usize>,
 
-    /// 图片保存格式。
-    #[arg(long, value_enum, env = "JMCOMIC_FORMAT", global = true)]
-    pub format: Option<FormatArg>,
+    /// 图片保存格式（下载时使用）。导出格式请在 export 子命令中使用 --format。
+    #[arg(long = "image-format", env = "JMCOMIC_FORMAT", global = true)]
+    pub image_format: Option<FormatArg>,
 
     /// 代理模式。
     #[arg(long, value_enum, env = "JMCOMIC_PROXY_MODE", global = true)]
@@ -286,4 +286,25 @@ pub enum EpubLayoutArg {
     Fixed,
     Reflow,
     Auto,
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use clap::Parser;
+
+    #[test]
+    fn export_epub_format_does_not_conflict_with_global_options() {
+        let cli = Cli::try_parse_from([
+            "jmcomic-cli", "--data-dir", "/tmp/data", "export", "102607", "--format", "epub",
+        ])
+        .expect("export --format must parse without aborting");
+        let Command::Export(args) = cli.command else { panic!("expected export") };
+        assert!(matches!(args.format, ExportFormatArg::Epub));
+    }
+
+    #[test]
+    fn invalid_export_format_is_a_cli_error() {
+        assert!(Cli::try_parse_from(["jmcomic-cli", "export", "102607", "--format", "bogus"]).is_err());
+    }
 }
